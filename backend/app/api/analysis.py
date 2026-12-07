@@ -1,4 +1,8 @@
+import os
+import pandas as pd
+import numpy as np
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse
 from app.core.config import settings
 from app.schemas.analysis import (
     DatasetSummaryResponse,
@@ -13,7 +17,8 @@ from app.services.eda import (
     load_data,
     get_overall_summary,
     get_fruit_wise_summary,
-    get_environmental_summary
+    get_environmental_summary,
+    get_correlation_matrix
 )
 
 router = APIRouter(prefix="/analysis", tags=["Exploratory Data Analysis"])
@@ -71,12 +76,17 @@ def get_fruits_analysis() -> FruitAnalysisResponse:
             for fruit, data in fruit_data.items()
         }
         
-        summary_text = (
-            f"Analyzed {len(fruit_items)} commodities. "
-            f"Banana has the highest fresh proportion ({fruit_items['Banana'].good_percentage}% Good), "
-            f"while Tomato ({fruit_items['Tomato'].good_percentage}% Good) and Orange ({fruit_items['Orange'].good_percentage}% Good) "
-            "exhibit balanced 50/50 quality distributions."
-        )
+        # Dynamic summary across whatever commodities exist in the dataset
+        if fruit_items:
+            best = max(fruit_items.items(), key=lambda kv: kv[1].good_percentage)
+            worst = min(fruit_items.items(), key=lambda kv: kv[1].good_percentage)
+            summary_text = (
+                f"Analyzed {len(fruit_items)} commodities. "
+                f"{best[0]} has the highest fresh proportion ({best[1].good_percentage}% Good), "
+                f"while {worst[0]} has the lowest ({worst[1].good_percentage}% Good)."
+            )
+        else:
+            summary_text = "No commodity data available."
         
         return FruitAnalysisResponse(
             fruits=fruit_items,
@@ -139,7 +149,8 @@ def get_environmental_analysis() -> EnvironmentalAnalysisResponse:
 def get_scatter_data(fruit: str = "All", limit: int = 600) -> ScatterDataResponse:
     try:
         df = load_data(settings.PROCESSED_DATA_PATH)
-        if fruit != "All" and fruit in ["Tomato", "Orange", "Banana"]:
+        available_fruits = df["fruit"].unique().tolist()
+        if fruit != "All" and fruit in available_fruits:
             filtered_df = df[df["fruit"] == fruit]
         else:
             filtered_df = df
@@ -188,4 +199,194 @@ def get_scatter_data(fruit: str = "All", limit: int = 600) -> ScatterDataRespons
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail="Failed to fetch scatter data.")
+
+
+@router.get(
+    "/dataset/download",
+    summary="Download Cleaned Dataset (CSV)",
+    description="Streams the preprocessed, cleaned multi-commodity dataset as a downloadable CSV file."
+)
+def download_cleaned_dataset() -> FileResponse:
+    csv_path = settings.PROCESSED_DATA_PATH
+    if not os.path.exists(csv_path):
+        raise HTTPException(status_code=503, detail="Cleaned dataset file is not available on server.")
+    return FileResponse(
+        path=str(csv_path),
+        media_type="text/csv",
+        filename="freshtrack_cleaned_dataset.csv"
+    )
+
+
+@router.get(
+    "/typical-readings",
+    summary="Typical Environmental Readings for a Commodity",
+    description=(
+        "Returns the representative (mean) temperature, humidity, light, and CO2 readings "
+        "for a given fruit/vegetable and quality state, computed from the cleaned dataset. "
+        "Used to display indicative storage conditions for photo-based analyses."
+    )
+)
+def get_typical_readings(fruit: str, quality: str = "Good") -> dict:
+    try:
+        df = load_data(settings.PROCESSED_DATA_PATH)
+
+        fruit_norm = (fruit or "").strip().capitalize()
+        quality_norm = (quality or "Good").strip().capitalize()
+
+        subset = df[df["fruit"] == fruit_norm]
+        # Prefer rows matching the requested quality; fall back to all rows for the fruit
+        q_subset = subset[subset["quality"] == quality_norm]
+        if len(q_subset) > 0:
+            subset = q_subset
+
+        if len(subset) == 0:
+            return {
+                "success": False,
+                "fruit": fruit_norm,
+                "quality": quality_norm,
+                "message": f"No dataset records found for '{fruit_norm}'.",
+                "readings": None,
+            }
+
+        readings = {
+            "temperature_c": round(float(subset["temperature_c"].mean()), 1),
+            "humidity_percent": round(float(subset["humidity_percent"].mean()), 1),
+            "light_lux": round(float(subset["light_lux"].mean()), 1),
+            "co2_ppm": int(round(float(subset["co2_ppm"].mean()))),
+        }
+        return {
+            "success": True,
+            "fruit": fruit_norm,
+            "quality": quality_norm,
+            "sample_size": int(len(subset)),
+            "readings": readings,
+        }
+    except FileNotFoundError:
+        raise HTTPException(status_code=503, detail="Cleaned dataset file is not available on server.")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail="Failed to compute typical readings.")
+
+
+@router.get(
+    "/quality-trends",
+    summary="Sensor Value vs Quality Rate (Binned)",
+    description=(
+        "For each of the 4 environmental sensors, splits the value range into 8 equal-width bins "
+        "and computes Good/Bad percentages per bin. Used to render real sensor-vs-quality line charts."
+    )
+)
+def get_quality_trends() -> dict:
+    try:
+        df = load_data(settings.PROCESSED_DATA_PATH)
+
+        sensor_meta = {
+            "temperature_c":    {"label": "Temperature", "unit": "°C"},
+            "humidity_percent":  {"label": "Humidity",    "unit": "%"},
+            "light_lux":         {"label": "Light",       "unit": "Lux"},
+            "co2_ppm":           {"label": "CO₂",         "unit": "ppm"},
+        }
+
+        sensors_out = {}
+        for sensor, meta in sensor_meta.items():
+            col = df[sensor]
+            bins_cut = pd.cut(col, bins=8)
+            df["_bin"] = bins_cut
+            grouped = df.groupby("_bin", observed=True)
+
+            bins_list = []
+            for interval, group in grouped:
+                if len(group) == 0:
+                    continue
+                total = len(group)
+                good_count = int((group["quality"] == "Good").sum())
+                good_pct = round(good_count / total * 100, 1)
+                bad_pct = round(100.0 - good_pct, 1)
+                mid = round((interval.left + interval.right) / 2, 1)
+                label = f"{round(interval.left, 1)}–{round(interval.right, 1)}"
+                bins_list.append({
+                    "label": label,
+                    "mid": mid,
+                    "count": total,
+                    "good_percentage": good_pct,
+                    "bad_percentage": bad_pct,
+                })
+
+            df.drop(columns=["_bin"], inplace=True)
+            sensors_out[sensor] = {
+                "label": meta["label"],
+                "unit": meta["unit"],
+                "bins": bins_list,
+            }
+
+        return {"success": True, "sensors": sensors_out}
+
+    except FileNotFoundError:
+        raise HTTPException(status_code=503, detail="Cleaned dataset file is not available on server.")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail="Failed to compute quality trends.")
+
+
+@router.get(
+    "/correlation",
+    summary="Pearson Correlation Matrix & Sensor Predictive Weights",
+    description=(
+        "Returns the full 5×5 Pearson correlation matrix (4 sensors + quality_binary) "
+        "and normalized per-sensor predictive weights (absolute correlation with quality, "
+        "summing to 100) for heatmap and driver/donut charts."
+    )
+)
+def get_correlation() -> dict:
+    try:
+        df = load_data(settings.PROCESSED_DATA_PATH)
+        corr = get_correlation_matrix(df)
+
+        keys = corr["columns"]
+        label_map = {
+            "temperature_c":   "Temperature (°C)",
+            "humidity_percent": "Humidity (%)",
+            "light_lux":        "Light (Lux)",
+            "co2_ppm":          "CO₂ (ppm)",
+            "quality_binary":   "Quality (Good=1)",
+        }
+        labels = [label_map[k] for k in keys]
+
+        matrix = [
+            [corr["matrix"][row_key][col_key] for col_key in keys]
+            for row_key in keys
+        ]
+
+        sensor_keys = ["temperature_c", "humidity_percent", "light_lux", "co2_ppm"]
+        short_labels = {
+            "temperature_c":   "Temperature",
+            "humidity_percent": "Humidity",
+            "light_lux":        "Light",
+            "co2_ppm":          "CO₂",
+        }
+        raw_weights = {s: abs(corr["matrix"][s]["quality_binary"]) for s in sensor_keys}
+        total_weight = sum(raw_weights.values())
+        sensor_weights = sorted(
+            [
+                {
+                    "key": s,
+                    "label": short_labels[s],
+                    "weight": round(raw_weights[s] / total_weight * 100, 1) if total_weight > 0 else 0.0,
+                }
+                for s in sensor_keys
+            ],
+            key=lambda x: x["weight"],
+            reverse=True,
+        )
+
+        return {
+            "success": True,
+            "keys": keys,
+            "labels": labels,
+            "matrix": matrix,
+            "sensor_weights": sensor_weights,
+        }
+
+    except FileNotFoundError:
+        raise HTTPException(status_code=503, detail="Cleaned dataset file is not available on server.")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail="Failed to compute correlation matrix.")
 

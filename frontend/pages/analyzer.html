@@ -505,6 +505,16 @@
                                     <option value="Tomato" selected>🍅 Tomato (Solanum lycopersicum)</option>
                                     <option value="Banana">🍌 Banana (Musa acuminata)</option>
                                     <option value="Orange">🍊 Orange (Citrus sinensis)</option>
+                                    <option value="Apple">🍎 Apple (Malus domestica)</option>
+                                    <option value="Grapes">🍇 Grapes (Vitis vinifera)</option>
+                                    <option value="Mango">🥭 Mango (Mangifera indica)</option>
+                                    <option value="Papaya">🍈 Papaya (Carica papaya)</option>
+                                    <option value="Strawberry">🍓 Strawberry (Fragaria ananassa)</option>
+                                    <option value="Carrot">🥕 Carrot (Daucus carota)</option>
+                                    <option value="Potato">🥔 Potato (Solanum tuberosum)</option>
+                                    <option value="Spinach">🥬 Spinach (Spinacia oleracea)</option>
+                                    <option value="Broccoli">🥦 Broccoli (Brassica oleracea)</option>
+                                    <option value="Cucumber">🥒 Cucumber (Cucumis sativus)</option>
                                 </select>
                             </div>
                         </div>
@@ -512,10 +522,10 @@
                         <!-- Workflow Option Switcher -->
                         <div class="d-flex p-1 rounded-pill mb-4 bg-light border">
                             <button type="button" class="btn btn-sm flex-fill rounded-pill fw-bold" id="tabDatasetBtn" onclick="switchWorkflow('dataset')" style="background-color: #10B981; color: #FFFFFF;">
-                                <i class="bi bi-database me-1"></i> Option A: Load CSV Sample
+                                <i class="bi bi-database me-1"></i> CSV Sample
                             </button>
-                            <button type="button" class="btn btn-sm flex-fill rounded-pill fw-semibold text-secondary" id="tabManualBtn" onclick="switchWorkflow('manual')">
-                                <i class="bi bi-sliders me-1"></i> Option B: Manual Readings
+                            <button type="button" class="btn btn-sm flex-fill rounded-pill fw-semibold text-secondary" id="tabPhotoBtn" onclick="switchWorkflow('photo')">
+                                <i class="bi bi-camera me-1"></i> Photo
                             </button>
                         </div>
 
@@ -523,7 +533,7 @@
                         <div id="datasetSamplesPanel" class="mb-3 p-3 rounded-3" style="background-color: #F8FAFC; border: 1px solid var(--border-color);">
                             <div class="d-flex justify-content-between align-items-center mb-2">
                                 <span class="small fw-bold text-dark"><i class="bi bi-table text-success me-1"></i> Actual Records in CSV:</span>
-                                <span class="badge bg-light text-secondary border">8,738 Verified Records</span>
+                                <span class="badge bg-light text-secondary border">10,738 Verified Records</span>
                             </div>
                             <div class="table-responsive rounded-2 border" style="max-height: 135px; overflow-y: auto;">
                                 <table class="table table-sm table-hover mb-0" style="font-size: 0.78rem;">
@@ -545,6 +555,25 @@
                             </div>
                         </div>
 
+                        <!-- Option C Panel: Photo Upload (hidden by default) -->
+                        <div id="photoUploadPanel" class="mb-3 d-none">
+                            <div class="p-4 rounded-3 text-center" style="background-color: #F8FAFC; border: 2px dashed var(--border-color);">
+                                <input type="file" id="inputPhoto" accept="image/*" class="d-none" onchange="onPhotoSelected(event)">
+                                <div id="photoDropZone" onclick="document.getElementById('inputPhoto').click()" style="cursor: pointer;">
+                                    <i class="bi bi-camera-fill text-success" style="font-size: 2.2rem;"></i>
+                                    <div class="fw-bold text-dark mt-2">Upload a produce photo</div>
+                                    <div class="small text-muted">Click to browse (JPEG / PNG, max 8 MB)</div>
+                                </div>
+                                <img id="photoPreview" src="" alt="Preview" class="d-none rounded-3 mt-3 mx-auto" style="max-height: 180px; object-fit: contain;">
+                            </div>
+                            <button type="button" class="btn-emerald w-100 py-3 mt-3 text-center justify-content-center fs-6" id="btnAnalyzePhoto" onclick="analyzePhoto()" disabled>
+                                <i class="bi bi-image"></i>
+                                <span>Analyze Photo</span>
+                            </button>
+                        </div>
+
+                        <!-- Manual / Dataset slider inputs (hidden in Photo mode) -->
+                        <div id="manualInputsBlock">
                         <!-- 1. Temperature -->
                         <div class="mb-3">
                             <div class="field-header">
@@ -590,6 +619,7 @@
                             <i class="bi bi-search"></i>
                             <span>Analyze Now</span>
                         </button>
+                        </div><!-- /manualInputsBlock -->
                     </div>
                 </div>
 
@@ -695,22 +725,144 @@
         function switchWorkflow(mode) {
             currentWorkflow = mode;
             const btnData = document.getElementById("tabDatasetBtn");
-            const btnManual = document.getElementById("tabManualBtn");
+            const btnPhoto = document.getElementById("tabPhotoBtn");
             const pnlData = document.getElementById("datasetSamplesPanel");
+            const pnlPhoto = document.getElementById("photoUploadPanel");
+            const manualBlock = document.getElementById("manualInputsBlock");
 
-            if (mode === "dataset") {
+            // Reset both tab buttons to inactive
+            [btnData, btnPhoto].forEach(b => {
+                b.style.backgroundColor = "transparent";
+                b.style.color = "#64748B";
+            });
+
+            // Hide all mode panels first
+            pnlData.classList.add("d-none");
+            pnlPhoto.classList.add("d-none");
+            manualBlock.classList.remove("d-none");
+
+            if (mode === "photo") {
+                btnPhoto.style.backgroundColor = "#10B981";
+                btnPhoto.style.color = "#FFFFFF";
+                pnlPhoto.classList.remove("d-none");
+                manualBlock.classList.add("d-none");  // hide slider inputs in photo mode
+                currentRecordLabel = "Photo Analysis";
+            } else {
+                // default: dataset (CSV sample) mode
+                currentWorkflow = "dataset";
                 btnData.style.backgroundColor = "#10B981";
                 btnData.style.color = "#FFFFFF";
-                btnManual.style.backgroundColor = "transparent";
-                btnManual.style.color = "#64748B";
                 pnlData.classList.remove("d-none");
-            } else {
-                btnManual.style.backgroundColor = "#10B981";
-                btnManual.style.color = "#FFFFFF";
-                btnData.style.backgroundColor = "transparent";
-                btnData.style.color = "#64748B";
-                pnlData.classList.add("d-none");
-                currentRecordLabel = "User Provided Measurements";
+            }
+        }
+
+        // ---- Photo-based analysis ----
+        let selectedPhotoFile = null;
+
+        function onPhotoSelected(event) {
+            const file = event.target.files[0];
+            const btn = document.getElementById("btnAnalyzePhoto");
+            const preview = document.getElementById("photoPreview");
+            const dz = document.getElementById("photoDropZone");
+            if (!file) { selectedPhotoFile = null; btn.disabled = true; return; }
+            selectedPhotoFile = file;
+            preview.src = URL.createObjectURL(file);
+            preview.classList.remove("d-none");
+            const caption = dz.querySelector(".small");
+            if (caption) caption.textContent = file.name;
+            btn.disabled = false;
+        }
+
+        async function analyzePhoto() {
+            if (!selectedPhotoFile) { alert("Please choose a photo first."); return; }
+            const fruit = document.getElementById("selectFruit").value;
+            const btn = document.getElementById("btnAnalyzePhoto");
+            const origHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = `<span class="spinner-border spinner-border-sm me-2"></span> Analyzing...`;
+
+            try {
+                const res = await window.apiClient.analyzeImage(selectedPhotoFile, fruit);
+                lastResult = res;
+                const isGood = res.predicted_quality === "Good";
+                const confPct = (res.confidence || 50).toFixed(1);
+
+                // Input conditions table: show this produce's typical readings for the detected quality
+                document.getElementById("tableResFruit").textContent = fruit;
+                document.getElementById("tableResTemp").textContent = "…";
+                document.getElementById("tableResHumid").textContent = "…";
+                document.getElementById("tableResLight").textContent = "…";
+                document.getElementById("tableResCO2").textContent = "…";
+                let photoReadings = { temperature_c: null, humidity_percent: null, light_lux: null, co2_ppm: null };
+                try {
+                    const tr = await window.apiClient.getTypicalReadings(fruit, res.predicted_quality);
+                    if (tr && tr.success && tr.readings) {
+                        const rd = tr.readings;
+                        photoReadings = rd;
+                        document.getElementById("tableResTemp").textContent = `${rd.temperature_c.toFixed(1)}°C`;
+                        document.getElementById("tableResHumid").textContent = `${rd.humidity_percent.toFixed(1)}%`;
+                        document.getElementById("tableResLight").textContent = `${Math.round(rd.light_lux)} Lux`;
+                        document.getElementById("tableResCO2").textContent = `${rd.co2_ppm} ppm`;
+                    } else {
+                        ["tableResTemp","tableResHumid","tableResLight","tableResCO2"].forEach(id => document.getElementById(id).textContent = "—");
+                    }
+                } catch (e) {
+                    ["tableResTemp","tableResHumid","tableResLight","tableResCO2"].forEach(id => document.getElementById(id).textContent = "—");
+                }
+
+                const icon = document.getElementById("resStatusIcon");
+                const title = document.getElementById("resStatusTitle");
+                const conf = document.getElementById("resStatusConf");
+                const insightBox = document.getElementById("boxKeyInsight");
+                const insightText = document.getElementById("textKeyInsight");
+                const srcBadge = document.getElementById("resSourceBadge");
+
+                if (isGood) {
+                    icon.className = "analyzer-verdict-icon text-success";
+                    icon.innerHTML = `<i class="bi bi-check-circle-fill"></i>`;
+                    title.className = "analyzer-verdict-heading text-success";
+                    title.textContent = "Good Quality";
+                    insightBox.className = "callout-insight-box mb-4";
+                } else {
+                    icon.className = "analyzer-verdict-icon text-danger";
+                    icon.innerHTML = `<i class="bi bi-exclamation-triangle-fill"></i>`;
+                    title.className = "analyzer-verdict-heading text-danger";
+                    title.textContent = "Bad Quality (Spoiled)";
+                    insightBox.className = "callout-insight-box theme-red mb-4";
+                }
+                conf.textContent = `Confidence: ${confPct}% · Freshness ${res.freshness_score}/100`;
+                insightText.textContent = res.diagnosis || "";
+                srcBadge.innerHTML = `<i class="bi bi-camera me-1"></i> Photo Analysis`;
+
+                // Save to history (MongoDB + localStorage fallback)
+                try {
+                    const entry = {
+                        id: "PHOTO-" + Date.now(),
+                        timestamp: Date.now(),
+                        fruit: fruit, fruit_type: fruit,
+                        temperature_c: photoReadings.temperature_c, humidity_percent: photoReadings.humidity_percent,
+                        light_lux: photoReadings.light_lux, co2_ppm: photoReadings.co2_ppm,
+                        actual_quality: res.predicted_quality,
+                        predicted_quality: res.predicted_quality,
+                        confidence_score: parseFloat(confPct),
+                        source: "Photo Analysis",
+                        is_manual: false,
+                        diagnosis: res.diagnosis || ""
+                    };
+                    const existing = JSON.parse(localStorage.getItem("freshtrack_analysis_history") || "[]");
+                    existing.unshift(entry);
+                    if (existing.length > 50) existing.pop();
+                    localStorage.setItem("freshtrack_analysis_history", JSON.stringify(existing));
+                    if (window.apiClient && window.apiClient.saveHistory) {
+                        window.apiClient.saveHistory(entry).catch(e => console.warn("Mongo photo save failed:", e));
+                    }
+                } catch (e) { console.warn("Could not save photo history:", e); }
+
+            } catch (err) {
+                alert("Photo analysis failed: " + (err.message || err));
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
             }
         }
 
@@ -875,6 +1027,10 @@
                     existingHistory.unshift(newAuditEntry);
                     if (existingHistory.length > 50) existingHistory.pop();
                     localStorage.setItem("freshtrack_analysis_history", JSON.stringify(existingHistory));
+                    // Persist to MongoDB (non-blocking; localStorage above is the offline fallback)
+                    if (window.apiClient && window.apiClient.saveHistory) {
+                        window.apiClient.saveHistory(newAuditEntry).catch(err => console.warn("Mongo history save failed:", err));
+                    }
                 } catch (e) {
                     console.warn("Could not save to history:", e);
                 }
@@ -892,12 +1048,20 @@
             const { jsPDF } = window.jspdf;
             const doc = new jsPDF();
             const fruit = document.getElementById("selectFruit").value;
-            const temp = document.getElementById("inputTemp").value;
-            const humid = document.getElementById("inputHumid").value;
-            const light = document.getElementById("inputLight").value;
-            const co2 = document.getElementById("inputCO2").value;
+            // Read the ACTUAL on-screen result cells so the PDF always matches the UI
+            // (manual/dataset slider inputs are stale/hidden in Photo mode).
+            const cellText = (id) => (document.getElementById(id).textContent || "").trim();
+            const tempTxt = cellText("tableResTemp");
+            const humidTxt = cellText("tableResHumid");
+            const lightTxt = cellText("tableResLight");
+            const co2Txt = cellText("tableResCO2");
             const isGood = lastResult ? (lastResult.predicted_quality === "Good" || lastResult.quality_prediction === "Good") : true;
-            const confRaw = lastResult ? (lastResult.confidence_score !== undefined ? lastResult.confidence_score : 0.95) : 0.923;
+            // Photo results carry `confidence`; manual/dataset carry `confidence_score`.
+            let confRaw = 0.923;
+            if (lastResult) {
+                confRaw = lastResult.confidence_score !== undefined ? lastResult.confidence_score
+                        : (lastResult.confidence !== undefined ? lastResult.confidence : 0.95);
+            }
             const conf = ((confRaw <= 1 ? confRaw * 100 : confRaw)).toFixed(1);
 
             // Header Banner
@@ -930,7 +1094,10 @@
             // Provenance
             doc.setFontSize(9.5);
             doc.setTextColor(100, 116, 139);
-            doc.text("Data Provenance: " + (currentWorkflow === "dataset" ? "Dataset Sample (" + currentRecordLabel + ")" : "Manual On-Site Physical Readings"), 14, 55);
+            const provenance = currentWorkflow === "dataset" ? "Dataset Sample (" + currentRecordLabel + ")"
+                             : currentWorkflow === "photo" ? "AI Vision Photo Analysis (Image-Based)"
+                             : "Manual On-Site Physical Readings";
+            doc.text("Data Provenance: " + provenance, 14, 55);
 
             // Conditions Table
             doc.setTextColor(15, 23, 42);
@@ -940,10 +1107,10 @@
 
             const rows = [
                 ["Produce Commodity", fruit],
-                ["Storage Temperature", temp + " °C"],
-                ["Relative Humidity", humid + " %"],
-                ["Lighting Illuminance", light + " Lux"],
-                ["Carbon Dioxide (CO2)", co2 + " ppm"]
+                ["Storage Temperature", tempTxt],
+                ["Relative Humidity", humidTxt],
+                ["Lighting Illuminance", lightTxt],
+                ["Carbon Dioxide (CO2)", co2Txt]
             ];
 
             let y = 78;
@@ -985,7 +1152,7 @@
         document.addEventListener("DOMContentLoaded", () => {
             const params = new URLSearchParams(window.location.search);
             const fruitParam = params.get("fruit");
-            if (fruitParam && ["Tomato", "Banana", "Orange"].includes(fruitParam)) {
+            if (fruitParam && ["Tomato", "Banana", "Orange", "Apple", "Grapes", "Mango", "Papaya", "Strawberry", "Carrot", "Potato", "Spinach", "Broccoli", "Cucumber"].includes(fruitParam)) {
                 document.getElementById("selectFruit").value = fruitParam;
                 onFruitChange();
             } else {
@@ -1007,9 +1174,6 @@
             if (params.get("co2")) {
                 document.getElementById("inputCO2").value = params.get("co2");
                 syncCO2("input");
-            }
-            if (params.get("manual") === "1") {
-                switchWorkflow("manual");
             }
             if (params.get("auto") === "1") {
                 setTimeout(executeAnalysis, 300);

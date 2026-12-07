@@ -28,9 +28,19 @@ from app.services.data_cleaning import validate_cleaned_dataset
 from app.services.eda import load_data, get_overall_summary, get_fruit_wise_summary, get_environmental_summary
 from app.services.model_prediction import predictor_service, predict_quality
 from app.api.health import get_health
-from app.api.analysis import get_dataset_summary, get_fruits_analysis, get_environmental_analysis
+from app.api.analysis import (
+    get_dataset_summary, get_fruits_analysis, get_environmental_analysis,
+    get_quality_trends, get_correlation
+)
 from app.api.predictions import predict_quality as api_predict, get_supported_fruits
+from app.services.image_analysis import analyze_image_bytes
 from app.schemas.prediction import PredictionRequest
+
+# Full list of supported commodities (13)
+SUPPORTED_13 = [
+    "Tomato", "Banana", "Orange", "Apple", "Grapes", "Mango", "Papaya",
+    "Strawberry", "Carrot", "Potato", "Spinach", "Broccoli", "Cucumber"
+]
 
 def get_file_sha256(path: Path) -> str:
     h = hashlib.sha256()
@@ -65,7 +75,7 @@ def run_e2e_tests():
     # -------------------------------------------------------------
     orig_path = settings.ORIGINAL_DATA_PATH
     orig_hash = get_file_sha256(orig_path)
-    expected_orig_hash = "218F76F061A12B0A38C55107E5BE3B377E9EECB33F1A1840EF2B4E4618A5E5AA"
+    expected_orig_hash = "26B3F55FC6E4C89A8EFC9B727C81051BF050CB37FDBB6B848A085AA7D8E5EBF1"
     assert_check(
         orig_hash == expected_orig_hash,
         "1. Original Dataset Immutability",
@@ -74,7 +84,7 @@ def run_e2e_tests():
 
     cleaned_val = validate_cleaned_dataset(settings.PROCESSED_DATA_PATH)
     assert_check(
-        cleaned_val["is_valid"] and cleaned_val["rows"] == 8738 and cleaned_val["total_missing_values"] == 0,
+        cleaned_val["is_valid"] and cleaned_val["rows"] == 10738 and cleaned_val["total_missing_values"] == 0,
         "2. Cleaned Dataset Validation",
         f"Rows: {cleaned_val['rows']}, Missing: {cleaned_val['total_missing_values']}, Fruits: {list(cleaned_val['fruit_counts'].keys())}"
     )
@@ -85,7 +95,7 @@ def run_e2e_tests():
     df = load_data(settings.PROCESSED_DATA_PATH)
     eda_sum = get_overall_summary(df)
     assert_check(
-        eda_sum["total_records"] == 8738 and eda_sum["good_percentage"] == 52.11 and eda_sum["bad_percentage"] == 47.89,
+        eda_sum["total_records"] == 10738 and eda_sum["good_percentage"] == 52.64 and eda_sum["bad_percentage"] == 47.36,
         "3. Phase 3 EDA Metric Computations",
         f"Good: {eda_sum['good_percentage']}%, Bad: {eda_sum['bad_percentage']}%"
     )
@@ -174,14 +184,14 @@ def run_e2e_tests():
 
     sum_res = get_dataset_summary()
     assert_check(
-        sum_res.total_records == 8738 and sum_res.good_quality_count == 4553,
+        sum_res.total_records == 10738 and sum_res.good_quality_count == 5653,
         "12. REST API: GET /api/analysis/summary Handler",
         f"Total: {sum_res.total_records}, Good: {sum_res.good_quality_count}, Bad: {sum_res.bad_quality_count}"
     )
 
     fruits_res = get_fruits_analysis()
     assert_check(
-        len(fruits_res.fruits) == 3 and "Banana" in fruits_res.fruits,
+        len(fruits_res.fruits) == 13 and "Banana" in fruits_res.fruits,
         "13. REST API: GET /api/analysis/fruits Handler",
         f"Fruits: {list(fruits_res.fruits.keys())}"
     )
@@ -195,7 +205,7 @@ def run_e2e_tests():
 
     supp_res = get_supported_fruits()
     assert_check(
-        supp_res.total_supported == 3 and supp_res.supported_fruits == ["Tomato", "Orange", "Banana"],
+        supp_res.total_supported == 13 and set(supp_res.supported_fruits) == set(SUPPORTED_13),
         "15. REST API: GET /api/predictions/fruits Handler",
         f"Supported Commodities: {supp_res.supported_fruits}"
     )
@@ -215,6 +225,53 @@ def run_e2e_tests():
     )
 
     # -------------------------------------------------------------
+    # 5b. New Analytics & Vision Endpoints (real CSV-derived data)
+    # -------------------------------------------------------------
+    trends = get_quality_trends()
+    trend_sensors = trends.get("sensors", {})
+    trends_ok = (
+        trends.get("success") is True
+        and all(s in trend_sensors for s in ["temperature_c", "humidity_percent", "light_lux", "co2_ppm"])
+        and all(len(trend_sensors[s]["bins"]) > 0 for s in trend_sensors)
+    )
+    assert_check(
+        trends_ok,
+        "17. REST API: GET /api/analysis/quality-trends Handler",
+        f"Sensors: {list(trend_sensors.keys())}"
+    )
+
+    corr = get_correlation()
+    weights_sum = sum(w["weight"] for w in corr.get("sensor_weights", []))
+    corr_ok = (
+        corr.get("success") is True
+        and len(corr.get("labels", [])) == 5
+        and len(corr.get("matrix", [])) == 5
+        and 99.0 <= weights_sum <= 101.0
+    )
+    assert_check(
+        corr_ok,
+        "18. REST API: GET /api/analysis/correlation Handler",
+        f"Matrix: 5x5, Sensor weights sum: {round(weights_sum, 1)}%"
+    )
+
+    # Photo-based freshness grading on a synthetic rotten-spinach image (green + yellowing + brown)
+    import io
+    import numpy as np
+    from PIL import Image
+    arr = np.zeros((256, 256, 3), dtype=np.uint8)
+    arr[:120] = (45, 120, 45)      # healthy green
+    arr[120:190] = (195, 185, 45)  # yellowing / chlorosis
+    arr[190:] = (150, 110, 40)     # brown wilt
+    buf = io.BytesIO()
+    Image.fromarray(arr).save(buf, "PNG")
+    vision_res = analyze_image_bytes(buf.getvalue(), fruit="Spinach")
+    assert_check(
+        vision_res["success"] is True and vision_res["predicted_quality"] == "Bad",
+        "19. Image Analysis: Photo Freshness Grading (rotten spinach)",
+        f"Quality: {vision_res['predicted_quality']}, Freshness: {vision_res['freshness_score']}/100"
+    )
+
+    # -------------------------------------------------------------
     # 6. Frontend Artifacts & Architecture Separation
     # -------------------------------------------------------------
     frontend_dir = PROJECT_ROOT / "frontend"
@@ -226,7 +283,7 @@ def run_e2e_tests():
     fe_files_exist = index_html.exists() and api_js.exists() and predict_html.exists() and analytics_html.exists()
     assert_check(
         fe_files_exist,
-        "17. Frontend Interface & Client Files Verification",
+        "20. Frontend Interface & Client Files Verification",
         "index.html, api.js, pages/predict.html, pages/analytics.html verified"
     )
 
@@ -234,7 +291,7 @@ def run_e2e_tests():
     fe_python_files = list(frontend_dir.rglob("*.py"))
     assert_check(
         len(fe_python_files) == 0,
-        "18. Architecture Boundary: Zero Python Code in Frontend",
+        "21. Architecture Boundary: Zero Python Code in Frontend",
         f"Found {len(fe_python_files)} python files in frontend"
     )
 
@@ -242,7 +299,7 @@ def run_e2e_tests():
     be_fe_files = list((BACKEND_DIR / "app").rglob("*.html")) + list((BACKEND_DIR / "app").rglob("*.js"))
     assert_check(
         len(be_fe_files) == 0,
-        "19. Architecture Boundary: Zero HTML/JS Code in Backend app/",
+        "22. Architecture Boundary: Zero HTML/JS Code in Backend app/",
         f"Found {len(be_fe_files)} HTML/JS files in backend app/"
     )
 

@@ -15,6 +15,10 @@ logging.basicConfig(
 )
 logger = logging.getLogger("freshtrack.api")
 
+# Quiet noisy third-party loggers (pymongo floods the console in DEBUG mode)
+for noisy in ("pymongo", "urllib3", "httpx", "httpcore"):
+    logging.getLogger(noisy).setLevel(logging.WARNING)
+
 app = FastAPI(
     title=settings.APP_NAME,
     version=settings.APP_VERSION,

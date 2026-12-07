@@ -36,10 +36,11 @@ const apiClient = {
 
     async request(endpoint, options = {}) {
         const cleanEndpoint = endpoint.startsWith("/") ? endpoint : "/" + endpoint;
-        const defaultHeaders = {
-            "Content-Type": "application/json",
-            "Accept": "application/json"
-        };
+        const isFormData = (typeof FormData !== "undefined") && (options.body instanceof FormData);
+        // For FormData uploads, let the browser set Content-Type (with multipart boundary)
+        const defaultHeaders = isFormData
+            ? { "Accept": "application/json" }
+            : { "Content-Type": "application/json", "Accept": "application/json" };
 
         const executeFetch = async (baseUrl) => {
             const url = `${baseUrl}${cleanEndpoint}`;
@@ -129,6 +130,18 @@ const apiClient = {
         return this.get(`/analysis/scatter-data?fruit=${encodeURIComponent(fruit)}&limit=${limit}`);
     },
 
+    async getQualityTrends() {
+        return this.get("/analysis/quality-trends");
+    },
+
+    async getCorrelation() {
+        return this.get("/analysis/correlation");
+    },
+
+    async getTypicalReadings(fruit, quality = "Good") {
+        return this.get(`/analysis/typical-readings?fruit=${encodeURIComponent(fruit)}&quality=${encodeURIComponent(quality)}`);
+    },
+
     async getSampleRecords(fruit = "Tomato", limit = 25, offset = 0, quality = null) {
         let ep = `/predictions/sample-records?fruit_type=${encodeURIComponent(fruit)}&limit=${limit}&offset=${offset}`;
         if (quality && quality !== "All") {
@@ -165,6 +178,32 @@ const apiClient = {
             confidence: conf,
             is_good: isGood
         };
+    },
+
+    // ---- Analysis History (MongoDB-backed) ----
+    async saveHistory(entry) {
+        return this.post("/history", entry);
+    },
+
+    async getHistory(fruit = "All", limit = 100) {
+        return this.get(`/history?fruit=${encodeURIComponent(fruit)}&limit=${limit}`);
+    },
+
+    async deleteHistory(recordId) {
+        return this.request(`/history/${encodeURIComponent(recordId)}`, { method: "DELETE" });
+    },
+
+    // ---- Image-based freshness analysis (photo upload) ----
+    async analyzeImage(file, fruit = "") {
+        const form = new FormData();
+        form.append("file", file);
+        if (fruit) form.append("fruit", fruit);
+        // Note: do NOT set Content-Type; browser sets multipart boundary automatically
+        return this.request("/vision/analyze-image", {
+            method: "POST",
+            body: form,
+            headers: { "Accept": "application/json" }
+        });
     }
 };
 

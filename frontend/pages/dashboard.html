@@ -374,7 +374,7 @@
                             <i class="bi bi-flower1"></i>
                         </div>
                         <div>
-                            <div class="kpi-val-number" id="dashTotalCount">8,738</div>
+                            <div class="kpi-val-number" id="dashTotalCount">10,738</div>
                             <div class="kpi-val-label">Total Analyses</div>
                         </div>
                     </div>
@@ -470,46 +470,12 @@
                             <a href="history.html" class="small text-success fw-bold">View History &rarr;</a>
                         </div>
 
-                        <ul class="activity-stream">
+                        <ul class="activity-stream" id="recentActivityList">
                             <li class="activity-stream-item">
                                 <div class="d-flex align-items-center">
-                                    <i class="bi bi-check-circle-fill text-success activity-icon"></i>
-                                    <div>
-                                        <strong class="text-dark">Tomato analyzed</strong> - <span class="text-success fw-bold">Good Quality</span>
-                                        <div class="text-muted" style="font-size: 0.74rem;">Temp: 23°C, Humid: 85%, Light: 10 Lux</div>
-                                    </div>
+                                    <i class="bi bi-hourglass-split text-secondary activity-icon"></i>
+                                    <div><span class="text-muted">Loading recent analyses…</span></div>
                                 </div>
-                                <span class="text-secondary small">2 min ago</span>
-                            </li>
-                            <li class="activity-stream-item">
-                                <div class="d-flex align-items-center">
-                                    <i class="bi bi-exclamation-triangle-fill text-danger activity-icon"></i>
-                                    <div>
-                                        <strong class="text-dark">Banana analyzed</strong> - <span class="text-danger fw-bold">Bad Quality</span>
-                                        <div class="text-muted" style="font-size: 0.74rem;">Temp: 28°C, CO₂: 410 ppm (Decay Spike)</div>
-                                    </div>
-                                </div>
-                                <span class="text-secondary small">5 min ago</span>
-                            </li>
-                            <li class="activity-stream-item">
-                                <div class="d-flex align-items-center">
-                                    <i class="bi bi-check-circle-fill text-success activity-icon"></i>
-                                    <div>
-                                        <strong class="text-dark">Orange analyzed</strong> - <span class="text-success fw-bold">Good Quality</span>
-                                        <div class="text-muted" style="font-size: 0.74rem;">Temp: 21°C, Humid: 88% (Optimal Chilled)</div>
-                                    </div>
-                                </div>
-                                <span class="text-secondary small">8 min ago</span>
-                            </li>
-                            <li class="activity-stream-item">
-                                <div class="d-flex align-items-center">
-                                    <i class="bi bi-check-circle-fill text-success activity-icon"></i>
-                                    <div>
-                                        <strong class="text-dark">Tomato analyzed</strong> - <span class="text-success fw-bold">Good Quality</span>
-                                        <div class="text-muted" style="font-size: 0.74rem;">Temp: 22°C, Light: 15 Lux (Protected)</div>
-                                    </div>
-                                </div>
-                                <span class="text-secondary small">14 min ago</span>
                             </li>
                         </ul>
                     </div>
@@ -623,7 +589,7 @@
             try {
                 const summary = await window.apiClient.getDatasetSummary();
                 if (summary) {
-                    const total = summary.total_records || 8738;
+                    const total = summary.total_records || 10738;
                     const goodPct = summary.good_quality_percentage ?? summary.good_ratio ?? 52.1;
                     const badPct = summary.bad_quality_percentage ?? summary.bad_ratio ?? 47.9;
                     const goodCount = summary.good_quality_count ?? summary.good_count ?? 4553;
@@ -647,6 +613,9 @@
                     const goods = labels.map(f => fruitData[f].good_percentage ?? fruitData[f].good_ratio ?? 50);
                     const bads = labels.map(f => fruitData[f].bad_percentage ?? fruitData[f].bad_ratio ?? 50);
 
+                    // Live count of distinct fruit commodities in the dataset (was hardcoded "3")
+                    document.getElementById("dashFruitsCount").textContent = labels.length;
+
                     barChart.data.labels = labels;
                     barChart.data.datasets[0].data = goods;
                     barChart.data.datasets[1].data = bads;
@@ -655,7 +624,89 @@
             } catch (e) {
                 console.warn("Backend data fetch:", e);
             }
+
+            // Recent Activity — real records from MongoDB history (falls back to localStorage)
+            renderRecentActivity();
         });
+
+        // Converts an epoch-ms timestamp into a compact "x min ago" relative label
+        function timeAgo(ts) {
+            if (!ts) return "";
+            const diff = Date.now() - Number(ts);
+            if (diff < 0) return "just now";
+            const mins = Math.floor(diff / 60000);
+            if (mins < 1) return "just now";
+            if (mins < 60) return `${mins} min ago`;
+            const hrs = Math.floor(mins / 60);
+            if (hrs < 24) return `${hrs} hr${hrs > 1 ? "s" : ""} ago`;
+            const days = Math.floor(hrs / 24);
+            return `${days} day${days > 1 ? "s" : ""} ago`;
+        }
+
+        function recentActivityItem(rec) {
+            const fruit = rec.fruit || rec.fruit_type || "Produce";
+            const isGood = (rec.predicted_quality || rec.actual_quality) === "Good";
+            const icon = isGood ? "bi-check-circle-fill text-success" : "bi-exclamation-triangle-fill text-danger";
+            const qualityTxt = isGood ? "Good Quality" : "Bad Quality";
+            const qualityCls = isGood ? "text-success" : "text-danger";
+
+            // Build a compact readings line from whatever fields are present
+            const parts = [];
+            if (rec.temperature_c !== null && rec.temperature_c !== undefined) parts.push(`Temp: ${Number(rec.temperature_c).toFixed(1)}°C`);
+            if (rec.humidity_percent !== null && rec.humidity_percent !== undefined) parts.push(`Humid: ${Number(rec.humidity_percent).toFixed(0)}%`);
+            if (rec.light_lux !== null && rec.light_lux !== undefined) parts.push(`Light: ${Math.round(rec.light_lux)} Lux`);
+            if (rec.co2_ppm !== null && rec.co2_ppm !== undefined) parts.push(`CO₂: ${Math.round(rec.co2_ppm)} ppm`);
+            const source = rec.source ? ` · ${rec.source}` : "";
+            const readings = parts.length ? parts.join(", ") + source : (rec.source || rec.diagnosis || "");
+
+            return `
+                <li class="activity-stream-item">
+                    <div class="d-flex align-items-center">
+                        <i class="bi ${icon} activity-icon"></i>
+                        <div>
+                            <strong class="text-dark">${fruit} analyzed</strong> - <span class="${qualityCls} fw-bold">${qualityTxt}</span>
+                            <div class="text-muted" style="font-size: 0.74rem;">${readings}</div>
+                        </div>
+                    </div>
+                    <span class="text-secondary small">${timeAgo(rec.timestamp)}</span>
+                </li>`;
+        }
+
+        async function renderRecentActivity() {
+            const listEl = document.getElementById("recentActivityList");
+            if (!listEl) return;
+
+            let records = [];
+            try {
+                // Primary: MongoDB-backed history API
+                const res = await window.apiClient.getHistory("All", 5);
+                records = (res && res.records) || [];
+            } catch (e) {
+                console.warn("History fetch failed, using localStorage:", e);
+            }
+            // Fallback: offline localStorage cache
+            if (!records.length) {
+                try {
+                    records = JSON.parse(localStorage.getItem("freshtrack_analysis_history") || "[]");
+                } catch (e) { records = []; }
+            }
+
+            // Sort newest-first and take the latest 4
+            records.sort((a, b) => (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0));
+            const recent = records.slice(0, 4);
+
+            if (!recent.length) {
+                listEl.innerHTML = `
+                    <li class="activity-stream-item">
+                        <div class="d-flex align-items-center">
+                            <i class="bi bi-inbox text-secondary activity-icon"></i>
+                            <div><span class="text-muted">No analyses yet. Run an analysis to see it here.</span></div>
+                        </div>
+                    </li>`;
+                return;
+            }
+            listEl.innerHTML = recent.map(recentActivityItem).join("");
+        }
     </script>
 </body>
 </html>

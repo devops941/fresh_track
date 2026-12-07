@@ -357,83 +357,26 @@
                 </div>
             </div>
 
-            <!-- 3 Fruit Cards Row (Matches Mockup Screen 5) -->
-            <div class="row g-4 mb-4">
-                <!-- Tomato Card -->
-                <div class="col-md-4">
-                    <div class="saas-card text-center" id="cardTomato">
-                        <img src="../assets/images/tomato.svg" width="46" height="46" alt="Tomato" class="mb-2">
-                        <h5 class="fw-bold text-dark mb-1">Tomato</h5>
-                        <div class="text-muted small mb-3">3,741 Clean Records</div>
-
-                        <div class="donut-chart-holder mb-3" style="height: 160px;">
-                            <canvas id="donutTomato"></canvas>
-                            <div class="donut-center-badge">
-                                <div class="donut-number-bold text-success" id="valTomato">62%</div>
-                                <div class="donut-label-sub" id="lblTomato">Good</div>
-                            </div>
-                        </div>
-
-                        <div class="risk-callout-box" id="boxTomato">
-                            <div><strong class="text-danger">Critical Risk:</strong> Light Exposure &gt; 25 Lux</div>
-                            <div class="text-secondary">Optimal Storage: &lt;20 Lux dark room</div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Banana Card -->
-                <div class="col-md-4">
-                    <div class="saas-card text-center" id="cardBanana">
-                        <img src="../assets/images/banana.svg" width="46" height="46" alt="Banana" class="mb-2">
-                        <h5 class="fw-bold text-dark mb-1">Banana</h5>
-                        <div class="text-muted small mb-3">1,667 Clean Records</div>
-
-                        <div class="donut-chart-holder mb-3" style="height: 160px;">
-                            <canvas id="donutBanana"></canvas>
-                            <div class="donut-center-badge">
-                                <div class="donut-number-bold text-success" id="valBanana">56%</div>
-                                <div class="donut-label-sub" id="lblBanana">Good</div>
-                            </div>
-                        </div>
-
-                        <div class="risk-callout-box" id="boxBanana">
-                            <div><strong class="text-warning">Critical Risk:</strong> Heat &gt; 26°C &amp; CO₂ &gt; 360 ppm</div>
-                            <div class="text-secondary">Optimal Storage: 20°C - 24°C Ventilated</div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Orange Card -->
-                <div class="col-md-4">
-                    <div class="saas-card text-center" id="cardOrange">
-                        <img src="../assets/images/orange.svg" width="46" height="46" alt="Orange" class="mb-2">
-                        <h5 class="fw-bold text-dark mb-1">Orange</h5>
-                        <div class="text-muted small mb-3">3,330 Clean Records</div>
-
-                        <div class="donut-chart-holder mb-3" style="height: 160px;">
-                            <canvas id="donutOrange"></canvas>
-                            <div class="donut-center-badge">
-                                <div class="donut-number-bold text-success" id="valOrange">52%</div>
-                                <div class="donut-label-sub" id="lblOrange">Good</div>
-                            </div>
-                        </div>
-
-                        <div class="risk-callout-box" id="boxOrange">
-                            <div><strong class="text-primary">Critical Risk:</strong> Humidity &ge; 94.5% RH</div>
-                            <div class="text-secondary">Optimal Storage: 85% - 92% Controlled</div>
-                        </div>
-                    </div>
+            <!-- Dynamic Commodity Cards Grid — populated by JS from getFruitAnalysis() -->
+            <div id="cardsLoadingState" class="text-center py-5">
+                <div class="spinner-border text-success" role="status" style="width: 2.5rem; height: 2.5rem;"></div>
+                <p class="text-secondary mt-3 fw-semibold">Loading commodity data…</p>
+            </div>
+            <div id="cardsErrorState" class="d-none">
+                <div class="saas-card text-center py-5">
+                    <i class="bi bi-exclamation-triangle-fill text-warning" style="font-size: 2.5rem;"></i>
+                    <p class="fw-bold text-dark mt-3 mb-1">Unable to load comparison data</p>
+                    <p class="text-secondary small">The API request failed. Please check your connection and try refreshing the page.</p>
                 </div>
             </div>
+            <div class="row g-4 mb-4" id="commodityCardsRow" style="display: none !important;"></div>
 
             <!-- Lower Comparison Chart (Matches Mockup Screen 5) -->
             <div class="saas-card">
                 <div class="saas-card-title">
                     <span id="chartTitle">Environmental Comparison Across Produce</span>
-                    <div id="chartLegend" class="d-flex gap-3 small fw-bold">
-                        <div><span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background: #EF4444;"></span> Tomato</div>
-                        <div><span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background: #FACC15;"></span> Banana</div>
-                        <div><span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background: #FB923C;"></span> Orange</div>
+                    <div id="chartLegend" class="d-flex flex-wrap gap-2 small fw-bold">
+                        <!-- populated dynamically by buildBottomLegend() in handleCompareChange -->
                     </div>
                 </div>
                 <p class="small text-secondary mb-3" id="chartSubtitle">Average climate driver levels observed across fresh vs degraded batches.</p>
@@ -447,42 +390,184 @@
 
     <!-- Bootstrap Bundle JS -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- FreshTrack API Client -->
+    <script src="../js/api.js"></script>
     <script>
-        let chartTomato = null;
-        let chartBanana = null;
-        let chartOrange = null;
-        let chartMain = null;
+        // ─── Commodity metadata ───────────────────────────────────────────────────
+        const COMMODITY_META = {
+            "Tomato":     { emoji: "🍅", color: "#EF4444" },
+            "Banana":     { emoji: "🍌", color: "#FACC15" },
+            "Orange":     { emoji: "🍊", color: "#FB923C" },
+            "Apple":      { emoji: "🍎", color: "#F43F5E" },
+            "Grapes":     { emoji: "🍇", color: "#8B5CF6" },
+            "Mango":      { emoji: "🥭", color: "#F59E0B" },
+            "Papaya":     { emoji: "🍈", color: "#84CC16" },
+            "Strawberry": { emoji: "🍓", color: "#EC4899" },
+            "Carrot":     { emoji: "🥕", color: "#EA580C" },
+            "Potato":     { emoji: "🥔", color: "#78716C" },
+            "Spinach":    { emoji: "🥬", color: "#16A34A" },
+            "Broccoli":   { emoji: "🥦", color: "#15803D" },
+            "Cucumber":   { emoji: "🥒", color: "#65A30D" }
+        };
 
-        document.addEventListener("DOMContentLoaded", () => {
-            initDonuts();
+        // Canonical display order
+        const COMMODITY_ORDER = [
+            "Tomato","Banana","Orange","Apple","Grapes","Mango","Papaya",
+            "Strawberry","Carrot","Potato","Spinach","Broccoli","Cucumber"
+        ];
+
+        // ─── State ────────────────────────────────────────────────────────────────
+        // keyed by commodity name: { chart, goodPct, badPct, total, goodCount, badCount,
+        //                            envGood: {temp,humid,light,co2}, envBad: {temp,humid,light,co2} }
+        const commodityState = {};
+        let chartMain = null;
+        let currentMode = "quality";
+        let apiData = null; // raw API response cached for mode switches
+
+        // ─── Boot ─────────────────────────────────────────────────────────────────
+        document.addEventListener("DOMContentLoaded", async () => {
             initMainChart();
+            await loadCommodityData();
         });
 
-        function initDonuts() {
-            chartTomato = createDonutChart("donutTomato", 62, "#10B981", "#F97316");
-            chartBanana = createDonutChart("donutBanana", 56, "#10B981", "#F97316");
-            chartOrange = createDonutChart("donutOrange", 52, "#10B981", "#F97316");
+        // ─── Fetch and merge environment means into commodityState ────────────────
+        async function loadEnvironmentData() {
+            try {
+                const result = await window.apiClient.getEnvironmentalAnalysis();
+                const grouped = result?.grouped_by_fruit_and_quality || {};
+                COMMODITY_ORDER.forEach(name => {
+                    if (!commodityState[name]) return;
+                    const fruitData = grouped[name] || {};
+                    const good = fruitData["Good"] || {};
+                    const bad  = fruitData["Bad"]  || {};
+                    commodityState[name].envGood = {
+                        temp:  good.temperature_c?.mean  ?? 0,
+                        humid: good.humidity_percent?.mean ?? 0,
+                        light: good.light_lux?.mean       ?? 0,
+                        co2:   good.co2_ppm?.mean         ?? 0
+                    };
+                    commodityState[name].envBad = {
+                        temp:  bad.temperature_c?.mean   ?? 0,
+                        humid: bad.humidity_percent?.mean ?? 0,
+                        light: bad.light_lux?.mean        ?? 0,
+                        co2:   bad.co2_ppm?.mean          ?? 0
+                    };
+                });
+            } catch (err) {
+                console.warn("getEnvironmentalAnalysis failed — env data will be absent:", err);
+            }
         }
 
+        // ─── API load & card render ───────────────────────────────────────────────
+        async function loadCommodityData() {
+            try {
+                const result = await window.apiClient.getFruitAnalysis();
+                apiData = result;
+                const fruits = result.fruits || {};
+                renderCommodityCards(fruits);
+                showCards();
+                // Fetch and merge real environmental means before rendering mode charts
+                await loadEnvironmentData();
+                // After cards are rendered, re-apply the current mode so the
+                // bottom chart and legend also reflect live data.
+                handleCompareChange(currentMode);
+            } catch (err) {
+                console.error("getFruitAnalysis failed:", err);
+                showError();
+            }
+        }
+
+        function showCards() {
+            document.getElementById("cardsLoadingState").classList.add("d-none");
+            document.getElementById("cardsErrorState").classList.add("d-none");
+            const row = document.getElementById("commodityCardsRow");
+            row.style.removeProperty("display");
+        }
+
+        function showError() {
+            document.getElementById("cardsLoadingState").classList.add("d-none");
+            document.getElementById("cardsErrorState").classList.remove("d-none");
+        }
+
+        // ─── Build all 13 cards ───────────────────────────────────────────────────
+        function renderCommodityCards(fruits) {
+            const row = document.getElementById("commodityCardsRow");
+            row.innerHTML = "";
+
+            // Use canonical order; skip any name the API didn't return
+            const names = COMMODITY_ORDER.filter(n => fruits[n]);
+
+            names.forEach(name => {
+                const data   = fruits[name];
+                const meta   = COMMODITY_META[name] || { emoji: "🌿", color: "#10B981" };
+                const goodPct = parseFloat(data.good_percentage) || 0;
+                const badPct  = parseFloat(data.bad_percentage)  || 0;
+                const total   = data.total || 0;
+                const key     = name.replace(/\s+/g, ""); // safe DOM id suffix
+
+                // Store in state for mode switching
+                commodityState[name] = {
+                    goodPct,
+                    badPct,
+                    total,
+                    goodCount: data.good_count || 0,
+                    badCount:  data.bad_count  || 0,
+                    chart: null   // filled after DOM insert
+                };
+
+                const col = document.createElement("div");
+                col.className = "col-6 col-md-4 col-lg-3";
+                col.innerHTML = `
+                    <div class="saas-card text-center h-100" id="card${key}">
+                        <div class="fs-2 mb-1">${meta.emoji}</div>
+                        <h5 class="fw-bold text-dark mb-1" style="font-size: 0.95rem;">${name}</h5>
+                        <div class="text-muted small mb-3">${total.toLocaleString()} Records</div>
+
+                        <div class="donut-chart-holder mb-3" style="height: 140px;">
+                            <canvas id="donut${key}"></canvas>
+                            <div class="donut-center-badge">
+                                <div class="donut-number-bold text-success" id="val${key}" style="font-size: 1.3rem;">${goodPct.toFixed(0)}%</div>
+                                <div class="donut-label-sub" id="lbl${key}">Good</div>
+                            </div>
+                        </div>
+
+                        <div class="risk-callout-box" id="box${key}" style="font-size: 0.78rem;">
+                            <div class="fw-semibold">${goodPct.toFixed(1)}% Good &middot; ${badPct.toFixed(1)}% Bad</div>
+                            <div class="text-secondary mt-1">${data.good_count.toLocaleString()} good / ${data.bad_count.toLocaleString()} bad</div>
+                        </div>
+                    </div>`;
+                row.appendChild(col);
+            });
+
+            // Now that the DOM nodes exist, create Chart.js donuts
+            names.forEach(name => {
+                const key = name.replace(/\s+/g, "");
+                const { goodPct } = commodityState[name];
+                commodityState[name].chart = createDonutChart(`donut${key}`, goodPct, "#16A34A", "#DC2626");
+            });
+        }
+
+        // ─── Chart.js helpers ─────────────────────────────────────────────────────
         function createDonutChart(canvasId, primaryPct, color1, color2) {
-            const ctx = document.getElementById(canvasId).getContext("2d");
-            return new Chart(ctx, {
+            const canvas = document.getElementById(canvasId);
+            if (!canvas) return null;
+            return new Chart(canvas.getContext("2d"), {
                 type: "doughnut",
                 data: {
-                    labels: ["Primary", "Secondary"],
+                    labels: ["Good", "Bad"],
                     datasets: [{
                         data: [primaryPct, 100 - primaryPct],
                         backgroundColor: [color1, color2],
                         borderWidth: 0,
-                        hoverOffset: 3
+                        hoverOffset: 4
                     }]
                 },
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
-                    cutout: "75%",
-                    animation: { duration: 600, easing: "easeOutQuart" },
-                    plugins: { legend: { display: false } }
+                    cutout: "74%",
+                    animation: { duration: 500, easing: "easeOutQuart" },
+                    plugins: { legend: { display: false }, tooltip: { enabled: true } }
                 }
             });
         }
@@ -494,17 +579,36 @@
             chart.update();
         }
 
+        // ─── Build env-sensor datasets from commodityState for the bottom chart ────
+        // envKey = "envGood" | "envBad"
+        function buildEnvDatasets(envKey) {
+            return COMMODITY_ORDER
+                .filter(n => commodityState[n] && commodityState[n][envKey])
+                .map(n => {
+                    const ev = commodityState[n][envKey];
+                    const meta = COMMODITY_META[n] || { color: "#10B981" };
+                    return {
+                        label: n,
+                        data: [
+                            parseFloat(ev.temp.toFixed(2)),
+                            parseFloat(ev.humid.toFixed(2)),
+                            parseFloat(ev.light.toFixed(2)),
+                            parseFloat((ev.co2 / 10).toFixed(2))
+                        ],
+                        backgroundColor: meta.color,
+                        borderRadius: 5
+                    };
+                });
+        }
+
+        // ─── Bottom comparison bar chart — initialised empty, filled on mode change ─
         function initMainChart() {
             const ctx = document.getElementById("chartEnvComparison").getContext("2d");
             chartMain = new Chart(ctx, {
                 type: "bar",
                 data: {
-                    labels: ["Temperature (°C)", "Relative Humidity (%)", "Lighting (Lux / 10)", "CO₂ (ppm / 10)"],
-                    datasets: [
-                        { label: "Tomato", data: [22.8, 83.5, 14.5, 32.5], backgroundColor: "#EF4444", borderRadius: 5 },
-                        { label: "Banana", data: [24.6, 86.2, 9.8, 35.5], backgroundColor: "#FACC15", borderRadius: 5 },
-                        { label: "Orange", data: [21.2, 89.4, 11.5, 33.5], backgroundColor: "#FB923C", borderRadius: 5 }
-                    ]
+                    labels: ["Temperature (°C)", "Humidity (%)", "Lighting (Lux)", "CO₂ (ppm/10)"],
+                    datasets: []
                 },
                 options: {
                     responsive: true,
@@ -518,165 +622,194 @@
                         },
                         x: {
                             grid: { display: false },
-                            ticks: { color: "#334155", font: { weight: "600", size: 11 } }
+                            ticks: { color: "#334155", font: { weight: "600", size: 10 } }
                         }
                     },
-                    plugins: { legend: { display: false } }
+                    plugins: {
+                        legend: { display: true, position: "bottom", labels: { font: { size: 10 }, boxWidth: 12, padding: 8 } }
+                    }
                 }
             });
         }
 
-        // Active dynamic comparison switcher
+        // ─── Compare-by dropdown handler ──────────────────────────────────────────
         function handleCompareChange(mode) {
-            const valTom = document.getElementById("valTomato");
-            const lblTom = document.getElementById("lblTomato");
-            const boxTom = document.getElementById("boxTomato");
-
-            const valBan = document.getElementById("valBanana");
-            const lblBan = document.getElementById("lblBanana");
-            const boxBan = document.getElementById("boxBanana");
-
-            const valOra = document.getElementById("valOrange");
-            const lblOra = document.getElementById("lblOrange");
-            const boxOra = document.getElementById("boxOrange");
-
-            const topLegend = document.getElementById("topLegendBar");
-            const chartTitle = document.getElementById("chartTitle");
+            currentMode = mode;
+            const topLegend   = document.getElementById("topLegendBar");
+            const chartTitle   = document.getElementById("chartTitle");
             const chartSubtitle = document.getElementById("chartSubtitle");
-            const chartLegend = document.getElementById("chartLegend");
+            const chartLegend  = document.getElementById("chartLegend");
+
+            // Build a compact legend for the bottom chart using all 13 commodity colours
+            function buildBottomLegend() {
+                return COMMODITY_ORDER.map(n => {
+                    const m = COMMODITY_META[n] || { color: "#10B981" };
+                    return `<div><span class="d-inline-block rounded-circle me-1" style="width:9px;height:9px;background:${m.color};"></span>${n}</div>`;
+                }).join("");
+            }
 
             if (mode === "quality") {
-                // 1. Quality Distribution Mode
-                updateDonut(chartTomato, 62, "#10B981", "#F97316");
-                valTom.textContent = "62%";
-                valTom.className = "donut-number-bold text-success";
-                lblTom.textContent = "Good";
-                boxTom.innerHTML = `<div><strong class="text-danger">Critical Risk:</strong> Light Exposure &gt; 25 Lux</div><div class="text-secondary">Optimal Storage: &lt;20 Lux dark room</div>`;
+                // ── Quality Distribution: live API data ────────────────────────
+                topLegend.innerHTML = `
+                    <div><span class="d-inline-block rounded-circle me-1" style="width:10px;height:10px;background:#16A34A;"></span> Good Quality</div>
+                    <div><span class="d-inline-block rounded-circle me-1" style="width:10px;height:10px;background:#DC2626;"></span> Bad Quality</div>`;
 
-                updateDonut(chartBanana, 56, "#10B981", "#F97316");
-                valBan.textContent = "56%";
-                valBan.className = "donut-number-bold text-success";
-                lblBan.textContent = "Good";
-                boxBan.innerHTML = `<div><strong class="text-warning">Critical Risk:</strong> Heat &gt; 26°C &amp; CO₂ &gt; 360 ppm</div><div class="text-secondary">Optimal Storage: 20°C - 24°C Ventilated</div>`;
+                // Update every rendered card from live state
+                COMMODITY_ORDER.forEach(name => {
+                    const st  = commodityState[name];
+                    if (!st) return;
+                    const key = name.replace(/\s+/g, "");
+                    const valEl = document.getElementById(`val${key}`);
+                    const lblEl = document.getElementById(`lbl${key}`);
+                    const boxEl = document.getElementById(`box${key}`);
+                    if (!valEl) return;
 
-                updateDonut(chartOrange, 52, "#10B981", "#F97316");
-                valOra.textContent = "52%";
-                valOra.className = "donut-number-bold text-success";
-                lblOra.textContent = "Good";
-                boxOra.innerHTML = `<div><strong class="text-primary">Critical Risk:</strong> Humidity &ge; 94.5% RH</div><div class="text-secondary">Optimal Storage: 85% - 92% Controlled</div>`;
+                    updateDonut(st.chart, st.goodPct, "#16A34A", "#DC2626");
+                    valEl.textContent = `${st.goodPct.toFixed(0)}%`;
+                    valEl.className = "donut-number-bold text-success";
+                    valEl.style.color = "";
+                    lblEl.textContent = "Good";
+                    boxEl.innerHTML = `
+                        <div class="fw-semibold">${st.goodPct.toFixed(1)}% Good &middot; ${st.badPct.toFixed(1)}% Bad</div>
+                        <div class="text-secondary mt-1">${st.goodCount.toLocaleString()} good / ${st.badCount.toLocaleString()} bad</div>`;
+                });
 
-                topLegend.innerHTML = `<div><span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background: #10B981;"></span> Good Quality</div><div><span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background: #F97316;"></span> Bad Quality</div>`;
-                chartTitle.textContent = "Environmental Comparison Across Produce";
-                chartSubtitle.textContent = "Average climate driver levels observed across fresh vs degraded batches.";
-                chartLegend.innerHTML = `<div><span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background: #EF4444;"></span> Tomato</div><div><span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background: #FACC15;"></span> Banana</div><div><span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background: #FB923C;"></span> Orange</div>`;
+                chartTitle.textContent = "Average Storage Conditions per Commodity (Good-quality records)";
+                chartSubtitle.textContent = "Mean sensor readings from good-quality records. CO₂ divided by 10 to share the axis scale.";
+                chartLegend.innerHTML = buildBottomLegend();
 
-                chartMain.data.labels = ["Temperature (°C)", "Relative Humidity (%)", "Lighting (Lux / 10)", "CO₂ (ppm / 10)"];
-                chartMain.data.datasets = [
-                    { label: "Tomato", data: [22.8, 83.5, 14.5, 32.5], backgroundColor: "#EF4444", borderRadius: 5 },
-                    { label: "Banana", data: [24.6, 86.2, 9.8, 35.5], backgroundColor: "#FACC15", borderRadius: 5 },
-                    { label: "Orange", data: [21.2, 89.4, 11.5, 33.5], backgroundColor: "#FB923C", borderRadius: 5 }
-                ];
+                // Bottom chart: real per-fruit environmental means for Good-quality records
+                chartMain.data.labels = ["Temperature (°C)", "Humidity (%)", "Lighting (Lux)", "CO₂ (ppm/10)"];
+                chartMain.data.datasets = buildEnvDatasets("envGood");
+                chartMain.options.plugins.legend.display = true;
                 chartMain.update();
 
             } else if (mode === "environmental") {
-                // 2. Environmental Storage Factors Mode
-                updateDonut(chartTomato, 85, "#3B82F6", "#E2E8F0");
-                valTom.textContent = "22.8°C";
-                valTom.className = "donut-number-bold text-primary";
-                lblTom.textContent = "Avg Temp";
-                boxTom.innerHTML = `<div><strong class="text-primary">Key Driver:</strong> Light Sensitivity 14.5 Lux</div><div class="text-secondary">Target Range: 18°C - 24°C | 80-90% RH</div>`;
+                // ── Environmental Storage Factors ──────────────────────────────
+                topLegend.innerHTML = `<div><span class="d-inline-block rounded-circle me-1" style="width:10px;height:10px;background:#3B82F6;"></span> Avg Storage Temp (Good records)</div>`;
 
-                updateDonut(chartBanana, 88, "#EAB308", "#E2E8F0");
-                valBan.textContent = "24.6°C";
-                valBan.className = "donut-number-bold text-warning";
-                lblBan.textContent = "Avg Temp";
-                boxBan.innerHTML = `<div><strong class="text-warning">Key Driver:</strong> Respiration CO₂ 355 ppm</div><div class="text-secondary">Target Range: 14°C - 20°C | CO₂ &lt;350 ppm</div>`;
+                COMMODITY_ORDER.forEach(name => {
+                    const st  = commodityState[name];
+                    if (!st) return;
+                    const key = name.replace(/\s+/g, "");
+                    const valEl = document.getElementById(`val${key}`);
+                    const lblEl = document.getElementById(`lbl${key}`);
+                    const boxEl = document.getElementById(`box${key}`);
+                    if (!valEl) return;
+                    const eg = st.envGood;
+                    if (!eg) {
+                        // env data not yet loaded — fall back to real goodPct display
+                        updateDonut(st.chart, st.goodPct, "#3B82F6", "#E2E8F0");
+                        valEl.textContent = `${st.goodPct.toFixed(0)}%`;
+                        valEl.className = "donut-number-bold";
+                        valEl.style.color = "#3B82F6";
+                        lblEl.textContent = "Good";
+                        boxEl.innerHTML = `<div class="text-secondary">Environmental data loading…</div>`;
+                        return;
+                    }
+                    // Donut uses real good/bad split (no fabricated compliance %)
+                    updateDonut(st.chart, st.goodPct, "#3B82F6", "#E2E8F0");
+                    valEl.textContent = `${eg.temp.toFixed(1)}°C`;
+                    valEl.className = "donut-number-bold";
+                    valEl.style.color = "#3B82F6";
+                    lblEl.textContent = "Avg Temp";
+                    boxEl.innerHTML = `
+                        <div class="fw-semibold" style="color:#3B82F6;">Good-quality avg conditions</div>
+                        <div class="text-secondary mt-1">${eg.temp.toFixed(1)}°C · ${eg.humid.toFixed(0)}% RH · ${Math.round(eg.light)} Lux</div>`;
+                });
 
-                updateDonut(chartOrange, 92, "#F97316", "#E2E8F0");
-                valOra.textContent = "21.2°C";
-                valOra.className = "donut-number-bold text-danger";
-                lblOra.textContent = "Avg Temp";
-                boxOra.innerHTML = `<div><strong class="text-success">Key Driver:</strong> Moisture Retention 89.4%</div><div class="text-secondary">Target Range: 16°C - 22°C | 85-92% RH</div>`;
+                chartTitle.textContent = "Average Storage Conditions per Commodity (Good-quality records)";
+                chartSubtitle.textContent = "Mean sensor readings from good-quality records. CO₂ divided by 10 to share the axis scale.";
+                chartLegend.innerHTML = buildBottomLegend();
 
-                topLegend.innerHTML = `<div><span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background: #3B82F6;"></span> Storage Compliance %</div>`;
-                chartTitle.textContent = "Normalized Climate Compliance Thresholds";
-                chartSubtitle.textContent = "Mean observed chamber parameters compared to recommended post-harvest limits.";
-                chartLegend.innerHTML = `<div><span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background: #EF4444;"></span> Tomato</div><div><span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background: #FACC15;"></span> Banana</div><div><span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background: #FB923C;"></span> Orange</div>`;
-
-                chartMain.data.labels = ["Thermal Retention (%)", "Humidity Compliance (%)", "Dark Chamber Stability (%)", "Atmosphere Aeration (%)"];
-                chartMain.data.datasets = [
-                    { label: "Tomato", data: [88, 92, 45, 84], backgroundColor: "#EF4444", borderRadius: 5 },
-                    { label: "Banana", data: [76, 89, 72, 52], backgroundColor: "#FACC15", borderRadius: 5 },
-                    { label: "Orange", data: [94, 96, 68, 80], backgroundColor: "#FB923C", borderRadius: 5 }
-                ];
+                // Bottom chart: real per-fruit environmental means for Good-quality records
+                chartMain.data.labels = ["Temperature (°C)", "Humidity (%)", "Lighting (Lux)", "CO₂ (ppm/10)"];
+                chartMain.data.datasets = buildEnvDatasets("envGood");
+                chartMain.options.plugins.legend.display = true;
                 chartMain.update();
 
             } else if (mode === "vulnerabilities") {
-                // 3. Decay & Spoilage Vulnerabilities Mode
-                updateDonut(chartTomato, 38, "#EF4444", "#E2E8F0");
-                valTom.textContent = "38%";
-                valTom.className = "donut-number-bold text-danger";
-                lblTom.textContent = "Decay Rate";
-                boxTom.innerHTML = `<div><strong class="text-danger">Primary Vector:</strong> Light Senescence</div><div class="text-secondary">Trigger: &gt;25 Lux activates ripening genes</div>`;
+                // ── Decay & Spoilage Vulnerabilities ──────────────────────────
+                topLegend.innerHTML = `<div><span class="d-inline-block rounded-circle me-1" style="width:10px;height:10px;background:#EF4444;"></span> Spoilage Sensitivity %</div>`;
 
-                updateDonut(chartBanana, 44, "#EF4444", "#E2E8F0");
-                valBan.textContent = "44%";
-                valBan.className = "donut-number-bold text-danger";
-                lblBan.textContent = "Decay Rate";
-                boxBan.innerHTML = `<div><strong class="text-warning">Primary Vector:</strong> Climacteric Ethylene</div><div class="text-secondary">Trigger: CO₂ &gt;360 ppm triggers pulp breakdown</div>`;
+                COMMODITY_ORDER.forEach(name => {
+                    const st  = commodityState[name];
+                    if (!st) return;
+                    const key = name.replace(/\s+/g, "");
+                    const valEl = document.getElementById(`val${key}`);
+                    const lblEl = document.getElementById(`lbl${key}`);
+                    const boxEl = document.getElementById(`box${key}`);
+                    if (!valEl) return;
+                    updateDonut(st.chart, st.badPct, "#EF4444", "#E2E8F0");
+                    valEl.textContent = `${st.badPct.toFixed(0)}%`;
+                    valEl.className = "donut-number-bold text-danger";
+                    valEl.style.color = "";
+                    lblEl.textContent = "Decay Rate";
+                    boxEl.innerHTML = `
+                        <div class="fw-semibold text-danger">Spoilage Risk</div>
+                        <div class="text-secondary mt-1">${st.badCount.toLocaleString()} bad out of ${st.total.toLocaleString()} records</div>`;
+                });
 
-                updateDonut(chartOrange, 48, "#EF4444", "#E2E8F0");
-                valOra.textContent = "48%";
-                valOra.className = "donut-number-bold text-danger";
-                lblOra.textContent = "Decay Rate";
-                boxOra.innerHTML = `<div><strong class="text-danger">Primary Vector:</strong> Penicillium Mold</div><div class="text-secondary">Trigger: RH &ge;94.5% causes peel breakdown</div>`;
+                chartTitle.textContent = "Average Conditions in Spoiled (Bad-quality) Records per Commodity";
+                chartSubtitle.textContent = "Mean sensor readings from bad-quality records. CO₂ divided by 10 to share the axis scale.";
+                chartLegend.innerHTML = buildBottomLegend();
 
-                topLegend.innerHTML = `<div><span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background: #EF4444;"></span> Spoilage Sensitivity %</div>`;
-                chartTitle.textContent = "Spoilage Acceleration Driver Contribution (%)";
-                chartSubtitle.textContent = "Relative proportion of spoilage caused by each environmental parameter.";
-                chartLegend.innerHTML = `<div><span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background: #EF4444;"></span> Tomato</div><div><span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background: #FACC15;"></span> Banana</div><div><span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background: #FB923C;"></span> Orange</div>`;
-
-                chartMain.data.labels = ["Temperature Impact (%)", "Humidity Stress (%)", "Lighting Degradation (%)", "CO₂ Gas Stress (%)"];
-                chartMain.data.datasets = [
-                    { label: "Tomato", data: [28, 22, 42, 8], backgroundColor: "#EF4444", borderRadius: 5 },
-                    { label: "Banana", data: [24, 18, 14, 44], backgroundColor: "#FACC15", borderRadius: 5 },
-                    { label: "Orange", data: [22, 54, 8, 16], backgroundColor: "#FB923C", borderRadius: 5 }
-                ];
+                // Bottom chart: real per-fruit environmental means for Bad-quality records
+                chartMain.data.labels = ["Temperature (°C)", "Humidity (%)", "Lighting (Lux)", "CO₂ (ppm/10)"];
+                chartMain.data.datasets = buildEnvDatasets("envBad");
+                chartMain.options.plugins.legend.display = true;
                 chartMain.update();
 
             } else if (mode === "dataset") {
-                // 4. Dataset Observation Volume Mode
-                updateDonut(chartTomato, 42.8, "#6366F1", "#E2E8F0");
-                valTom.textContent = "3,741";
-                valTom.className = "donut-number-bold text-indigo";
-                valTom.style.color = "#4F46E5";
-                lblTom.textContent = "Observations";
-                boxTom.innerHTML = `<div><strong class="text-indigo" style="color: #4F46E5;">Dataset Share:</strong> 42.8% of Total</div><div class="text-secondary">2,320 Good / 1,421 Bad</div>`;
+                // ── Dataset Observation Volume: fully live from API ────────────
+                topLegend.innerHTML = `
+                    <div><span class="d-inline-block rounded-circle me-1" style="width:10px;height:10px;background:#16A34A;"></span> Good Records</div>
+                    <div><span class="d-inline-block rounded-circle me-1" style="width:10px;height:10px;background:#DC2626;"></span> Bad Records</div>`;
 
-                updateDonut(chartBanana, 19.1, "#6366F1", "#E2E8F0");
-                valBan.textContent = "1,667";
-                valBan.className = "donut-number-bold text-indigo";
-                valBan.style.color = "#4F46E5";
-                lblBan.textContent = "Observations";
-                boxBan.innerHTML = `<div><strong class="text-indigo" style="color: #4F46E5;">Dataset Share:</strong> 19.1% of Total</div><div class="text-secondary">934 Good / 733 Bad</div>`;
+                const totalAll = COMMODITY_ORDER.reduce((s, n) => s + (commodityState[n]?.total || 0), 0);
 
-                updateDonut(chartOrange, 38.1, "#6366F1", "#E2E8F0");
-                valOra.textContent = "3,330";
-                valOra.className = "donut-number-bold text-indigo";
-                valOra.style.color = "#4F46E5";
-                lblOra.textContent = "Observations";
-                boxOra.innerHTML = `<div><strong class="text-indigo" style="color: #4F46E5;">Dataset Share:</strong> 38.1% of Total</div><div class="text-secondary">1,732 Good / 1,598 Bad</div>`;
+                COMMODITY_ORDER.forEach(name => {
+                    const st  = commodityState[name];
+                    if (!st) return;
+                    const key = name.replace(/\s+/g, "");
+                    const valEl = document.getElementById(`val${key}`);
+                    const lblEl = document.getElementById(`lbl${key}`);
+                    const boxEl = document.getElementById(`box${key}`);
+                    if (!valEl) return;
+                    const sharePct = totalAll > 0 ? ((st.total / totalAll) * 100).toFixed(1) : "0.0";
+                    updateDonut(st.chart, parseFloat(sharePct), "#6366F1", "#E2E8F0");
+                    valEl.textContent = st.total.toLocaleString();
+                    valEl.className = "donut-number-bold";
+                    valEl.style.color = "#4F46E5";
+                    lblEl.textContent = "Records";
+                    boxEl.innerHTML = `
+                        <div class="fw-semibold" style="color:#4F46E5;">Dataset Share: ${sharePct}%</div>
+                        <div class="text-secondary mt-1">${st.goodCount.toLocaleString()} good / ${st.badCount.toLocaleString()} bad</div>`;
+                });
 
-                topLegend.innerHTML = `<div><span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background: #10B981;"></span> Good Records</div><div><span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background: #F97316;"></span> Bad Records</div>`;
                 chartTitle.textContent = "Verified Observation Records by Produce Commodity";
-                chartSubtitle.textContent = "Total 8,738 clean observations broken down by commodity and quality label.";
-                chartLegend.innerHTML = `<div><span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background: #10B981;"></span> Good Records</div><div><span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background: #F97316;"></span> Bad Records</div>`;
+                chartSubtitle.textContent = `Total ${totalAll.toLocaleString()} clean observations broken down by commodity and quality label.`;
+                chartLegend.innerHTML = `
+                    <div><span class="d-inline-block rounded-circle me-1" style="width:10px;height:10px;background:#16A34A;"></span> Good Records</div>
+                    <div><span class="d-inline-block rounded-circle me-1" style="width:10px;height:10px;background:#DC2626;"></span> Bad Records</div>`;
 
-                chartMain.data.labels = ["Tomato (Total: 3,741)", "Banana (Total: 1,667)", "Orange (Total: 3,330)"];
+                const liveNames = COMMODITY_ORDER.filter(n => commodityState[n]);
+                chartMain.data.labels = liveNames.map(n => `${n} (${commodityState[n].total.toLocaleString()})`);
                 chartMain.data.datasets = [
-                    { label: "Good Quality", data: [2320, 934, 1732], backgroundColor: "#10B981", borderRadius: 5 },
-                    { label: "Bad Quality", data: [1421, 733, 1598], backgroundColor: "#F97316", borderRadius: 5 }
+                    {
+                        label: "Good Quality",
+                        data: liveNames.map(n => commodityState[n].goodCount),
+                        backgroundColor: "#16A34A",
+                        borderRadius: 5
+                    },
+                    {
+                        label: "Bad Quality",
+                        data: liveNames.map(n => commodityState[n].badCount),
+                        backgroundColor: "#DC2626",
+                        borderRadius: 5
+                    }
                 ];
+                chartMain.options.plugins.legend.display = true;
                 chartMain.update();
             }
         }

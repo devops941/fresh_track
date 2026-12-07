@@ -27,8 +27,9 @@ class Settings:
     HOST: str = os.getenv("HOST", "0.0.0.0")
     PORT: int = int(os.getenv("PORT", "8000"))
     
-    # SQLite Database
-    DATABASE_URL: str = os.getenv("DATABASE_URL", "sqlite:///./app/database/freshtrack.db")
+    # MongoDB (Atlas) - analysis/prediction history store
+    MONGODB_URI: str = os.getenv("MONGODB_URI", "")
+    MONGODB_DB: str = os.getenv("MONGODB_DB", "freshtrack")
     
     # CORS Origins
     CORS_ORIGINS: str = os.getenv(
