@@ -29,7 +29,7 @@ PRIMARY_MODEL_PATH = BACKEND_DIR / "models" / "freshtrack_model.joblib"
 BACKUP_MODEL_PATH = BACKEND_DIR / "ml" / "saved_model" / "freshtrack_model.joblib"
 METADATA_PATH = BACKEND_DIR / "models" / "model_metadata.json"
 
-SUPPORTED_FRUITS = ["Tomato", "Orange", "Banana"]
+SUPPORTED_FRUITS = ["Tomato", "Banana", "Orange", "Apple", "Grapes", "Mango", "Papaya", "Strawberry", "Carrot", "Potato", "Spinach", "Broccoli", "Cucumber"]
 
 class FreshnessPredictorService:
     def __init__(self, model_path: Optional[Path] = None):

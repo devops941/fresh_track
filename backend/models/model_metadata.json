@@ -11,16 +11,26 @@
   ],
   "target": "quality",
   "test_metrics": {
-    "accuracy": 0.9994,
-    "macro_f1": 0.9994,
+    "accuracy": 0.9995,
+    "macro_f1": 0.9995,
     "good_precision": 1.0,
-    "good_recall": 0.9989,
-    "good_f1": 0.9995
+    "good_recall": 0.9991,
+    "good_f1": 0.9996
   },
   "supported_fruits": [
     "Tomato",
+    "Banana",
     "Orange",
-    "Banana"
+    "Apple",
+    "Grapes",
+    "Mango",
+    "Papaya",
+    "Strawberry",
+    "Carrot",
+    "Potato",
+    "Spinach",
+    "Broccoli",
+    "Cucumber"
   ],
   "version": "1.0.0"
 }

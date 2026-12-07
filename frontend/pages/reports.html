@@ -367,91 +367,7 @@
                     </span>
                 </div>
 
-                <div class="row g-4 mt-1">
-                    <!-- Tomato Report -->
-                    <div class="col-md-4">
-                        <div class="report-item-box">
-                            <div>
-                                <div class="d-flex align-items-center gap-3 mb-3">
-                                    <div class="p-2 rounded-3 bg-danger-subtle text-danger fs-3">
-                                        <i class="bi bi-sun"></i>
-                                    </div>
-                                    <div>
-                                        <h5 class="fw-bold mb-0 text-dark">Tomato Audit Sheet</h5>
-                                        <span class="badge bg-light text-secondary border">Solanum lycopersicum</span>
-                                    </div>
-                                </div>
-                                <p class="text-secondary small mb-3">
-                                    Comprehensive cold chain evaluation assessing illumination sensitivity (&lt;20 Lux threshold) and hydration firmness across 3,741 observations.
-                                </p>
-                                <div class="small text-muted mb-3">
-                                    <div><i class="bi bi-check2 text-success me-1"></i> Safe Temp: <strong>18°C - 24°C</strong></div>
-                                    <div><i class="bi bi-check2 text-success me-1"></i> Target RH: <strong>80% - 90%</strong></div>
-                                </div>
-                            </div>
-                            <button class="btn-download-pdf" onclick="generatePdfForCommodity('Tomato', 'Solanum lycopersicum', 23.0, 88.0, 15.0, 320.0, 'Good', 94.6)">
-                                <i class="bi bi-file-earmark-pdf-fill"></i>
-                                <span>Download Tomato PDF</span>
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Banana Report -->
-                    <div class="col-md-4">
-                        <div class="report-item-box">
-                            <div>
-                                <div class="d-flex align-items-center gap-3 mb-3">
-                                    <div class="p-2 rounded-3 bg-warning-subtle text-warning fs-3">
-                                        <i class="bi bi-cloud-haze2"></i>
-                                    </div>
-                                    <div>
-                                        <h5 class="fw-bold mb-0 text-dark">Banana Audit Sheet</h5>
-                                        <span class="badge bg-light text-secondary border">Musa acuminata</span>
-                                    </div>
-                                </div>
-                                <p class="text-secondary small mb-3">
-                                    Climacteric respiration analysis monitoring ethylene &amp; CO₂ concentration (&lt;350 ppm) to prevent accelerated ripening across 1,667 records.
-                                </p>
-                                <div class="small text-muted mb-3">
-                                    <div><i class="bi bi-check2 text-success me-1"></i> Safe Temp: <strong>14°C - 20°C</strong></div>
-                                    <div><i class="bi bi-check2 text-success me-1"></i> Max CO₂: <strong>350 ppm</strong></div>
-                                </div>
-                            </div>
-                            <button class="btn-download-pdf" onclick="generatePdfForCommodity('Banana', 'Musa acuminata', 18.0, 85.0, 40.0, 310.0, 'Good', 92.8)">
-                                <i class="bi bi-file-earmark-pdf-fill"></i>
-                                <span>Download Banana PDF</span>
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Orange Report -->
-                    <div class="col-md-4">
-                        <div class="report-item-box">
-                            <div>
-                                <div class="d-flex align-items-center gap-3 mb-3">
-                                    <div class="p-2 rounded-3 bg-success-subtle text-success fs-3">
-                                        <i class="bi bi-droplet-half"></i>
-                                    </div>
-                                    <div>
-                                        <h5 class="fw-bold mb-0 text-dark">Orange Audit Sheet</h5>
-                                        <span class="badge bg-light text-secondary border">Citrus sinensis</span>
-                                    </div>
-                                </div>
-                                <p class="text-secondary small mb-3">
-                                    Non-climacteric peel integrity report tracking relative humidity (85-92%) to safeguard essential oils against penicillium mold across 3,330 observations.
-                                </p>
-                                <div class="small text-muted mb-3">
-                                    <div><i class="bi bi-check2 text-success me-1"></i> Safe Temp: <strong>16°C - 22°C</strong></div>
-                                    <div><i class="bi bi-check2 text-success me-1"></i> Target RH: <strong>85% - 92%</strong></div>
-                                </div>
-                            </div>
-                            <button class="btn-download-pdf" onclick="generatePdfForCommodity('Orange', 'Citrus sinensis', 20.0, 89.0, 60.0, 330.0, 'Good', 95.2)">
-                                <i class="bi bi-file-earmark-pdf-fill"></i>
-                                <span>Download Orange PDF</span>
-                            </button>
-                        </div>
-                    </div>
-                </div>
+                <div class="row g-4 mt-1" id="auditCardsRow"></div>
             </div>
 
             <!-- Dynamic Custom Report Generator -->
@@ -466,9 +382,6 @@
                                 <div class="col-md-6">
                                     <label class="form-label small fw-bold text-dark">Fruit Commodity</label>
                                     <select class="form-select form-select-sm" id="repFruit" required>
-                                        <option value="Tomato">Tomato (Solanum lycopersicum)</option>
-                                        <option value="Banana">Banana (Musa acuminata)</option>
-                                        <option value="Orange">Orange (Citrus sinensis)</option>
                                     </select>
                                 </div>
                                 <div class="col-md-6">
@@ -477,7 +390,7 @@
                                 </div>
                                 <div class="col-md-6">
                                     <label class="form-label small fw-bold text-dark">Warehouse / Chamber Lot ID</label>
-                                    <input type="text" class="form-control form-select-sm" id="repLot" value="CHAMBER-A3-8738" required>
+                                    <input type="text" class="form-control form-select-sm" id="repLot" value="CHAMBER-A3-001" required>
                                 </div>
                                 <div class="col-md-6">
                                     <label class="form-label small fw-bold text-dark">Quality Verdict</label>
@@ -506,12 +419,12 @@
                             <div class="p-3 rounded-3 bg-light border">
                                 <div class="d-flex justify-content-between align-items-center mb-1">
                                     <strong class="text-dark">Cleaned Dataset (CSV)</strong>
-                                    <span class="badge bg-success">8,738 Rows</span>
+                                    <span class="badge bg-success" id="datasetRowCount">10,738 Rows</span>
                                 </div>
                                 <p class="text-muted small mb-2">Preprocessed 4-sensor multi-commodity dataset ready for offline analysis.</p>
-                                <a href="http://127.0.0.1:8000/api/analysis/summary" target="_blank" class="btn-ghost-download py-1 fs-6">
+                                <a href="http://127.0.0.1:8000/api/analysis/dataset/download" class="btn-ghost-download py-1 fs-6">
                                     <i class="bi bi-file-earmark-spreadsheet-fill text-success"></i>
-                                    <span>Download Dataset JSON / Summary</span>
+                                    <span>Download Cleaned Dataset (CSV)</span>
                                 </a>
                             </div>
 
@@ -538,6 +451,134 @@
     <script src="../js/api.js"></script>
 
     <script>
+        // ── Module-scope cache for live dataset total (set during DOMContentLoaded) ─
+        var _datasetTotal = null;
+
+        // ── Commodity Metadata (all 13 produce commodities) ──────────────────────
+        const COMMODITY_META = [
+            { name: "Tomato",     latin: "Solanum lycopersicum", emoji: "🍅", safeTemp: "10°C - 24°C", safeRH: "80% - 90%", desc: "Cold chain evaluation assessing illumination sensitivity and hydration firmness." },
+            { name: "Banana",     latin: "Musa acuminata",       emoji: "🍌", safeTemp: "13°C - 20°C", safeRH: "85% - 92%", desc: "Climacteric respiration analysis monitoring ethylene & CO₂ to prevent accelerated ripening." },
+            { name: "Orange",     latin: "Citrus sinensis",      emoji: "🍊", safeTemp: "5°C - 22°C",  safeRH: "85% - 92%", desc: "Non-climacteric peel integrity report tracking humidity against penicillium mold." },
+            { name: "Apple",      latin: "Malus domestica",      emoji: "🍎", safeTemp: "0°C - 4°C",   safeRH: "90% - 95%", desc: "Controlled-atmosphere firmness and crispness retention assessment." },
+            { name: "Grapes",     latin: "Vitis vinifera",       emoji: "🍇", safeTemp: "0°C - 2°C",   safeRH: "90% - 95%", desc: "Berry turgor and rachis freshness evaluation under low-temperature storage." },
+            { name: "Mango",      latin: "Mangifera indica",     emoji: "🥭", safeTemp: "10°C - 13°C", safeRH: "85% - 90%", desc: "Tropical ripening and chilling-injury threshold monitoring." },
+            { name: "Papaya",     latin: "Carica papaya",        emoji: "🍈", safeTemp: "10°C - 13°C", safeRH: "85% - 90%", desc: "Pulp softening and anthracnose risk assessment for tropical storage." },
+            { name: "Strawberry", latin: "Fragaria ananassa",    emoji: "🍓", safeTemp: "0°C - 2°C",   safeRH: "90% - 95%", desc: "Rapid-respiration perishability and Botrytis mold vulnerability tracking." },
+            { name: "Carrot",     latin: "Daucus carota",        emoji: "🥕", safeTemp: "0°C - 2°C",   safeRH: "95% - 98%", desc: "Root moisture retention and bitterness-prevention humidity control." },
+            { name: "Potato",     latin: "Solanum tuberosum",    emoji: "🥔", safeTemp: "7°C - 10°C",  safeRH: "90% - 95%", desc: "Tuber sprouting suppression and sugar-conversion temperature audit." },
+            { name: "Spinach",    latin: "Spinacia oleracea",    emoji: "🥬", safeTemp: "0°C - 2°C",   safeRH: "95% - 98%", desc: "Leafy wilting and chlorophyll degradation rate assessment." },
+            { name: "Broccoli",   latin: "Brassica oleracea",    emoji: "🥦", safeTemp: "0°C - 2°C",   safeRH: "95% - 98%", desc: "Floret yellowing and respiration-heat removal evaluation." },
+            { name: "Cucumber",   latin: "Cucumis sativus",      emoji: "🥒", safeTemp: "10°C - 12°C", safeRH: "90% - 95%", desc: "Chilling-injury pitting and dehydration-shrivel monitoring." }
+        ];
+
+        // ── Build all 13 audit cards dynamically ─────────────────────────────────
+        function renderAuditCards(fruitCounts) {
+            const container = document.getElementById('auditCardsRow');
+            if (!container) return;
+            container.innerHTML = '';
+
+            COMMODITY_META.forEach(function(c) {
+                const rawCount = fruitCounts && fruitCounts[c.name] != null ? fruitCounts[c.name] : null;
+                const obsText = rawCount != null
+                    ? c.desc + ' across ' + Number(rawCount).toLocaleString() + ' observations.'
+                    : c.desc;
+
+                const col = document.createElement('div');
+                col.className = 'col-md-4';
+                col.innerHTML =
+                    '<div class="report-item-box">' +
+                        '<div>' +
+                            '<div class="d-flex align-items-center gap-3 mb-3">' +
+                                '<div class="p-2 rounded-3 bg-light fs-3">' + c.emoji + '</div>' +
+                                '<div>' +
+                                    '<h5 class="fw-bold mb-0 text-dark">' + c.name + ' Audit Sheet</h5>' +
+                                    '<span class="badge bg-light text-secondary border">' + c.latin + '</span>' +
+                                '</div>' +
+                            '</div>' +
+                            '<p class="text-secondary small mb-3">' + obsText + '</p>' +
+                            '<div class="small text-muted mb-3">' +
+                                '<div><i class="bi bi-check2 text-success me-1"></i> Safe Temp: <strong>' + c.safeTemp + '</strong></div>' +
+                                '<div><i class="bi bi-check2 text-success me-1"></i> Target RH: <strong>' + c.safeRH + '</strong></div>' +
+                            '</div>' +
+                        '</div>' +
+                        '<button class="btn-download-pdf" onclick="downloadCommodityPdf(\'' + c.name + '\')">' +
+                            '<i class="bi bi-file-earmark-pdf-fill"></i>' +
+                            '<span>Download ' + c.name + ' PDF</span>' +
+                        '</button>' +
+                    '</div>';
+                container.appendChild(col);
+            });
+        }
+
+        // ── Fetch real sensor readings then generate the PDF ─────────────────────
+        async function downloadCommodityPdf(name) {
+            const meta = COMMODITY_META.find(function(c) { return c.name === name; });
+            if (!meta) return;
+
+            var temp = 15, humid = 88, light = 20, co2 = 330;
+
+            try {
+                if (window.apiClient && typeof window.apiClient.getTypicalReadings === 'function') {
+                    const result = await window.apiClient.getTypicalReadings(name, 'Good');
+                    if (result && result.success && result.readings) {
+                        temp  = result.readings.temperature_c   != null ? result.readings.temperature_c   : temp;
+                        humid = result.readings.humidity_percent != null ? result.readings.humidity_percent : humid;
+                        light = result.readings.light_lux        != null ? result.readings.light_lux        : light;
+                        co2   = result.readings.co2_ppm          != null ? result.readings.co2_ppm          : co2;
+                    }
+                }
+            } catch (err) {
+                console.warn('FreshTrack: getTypicalReadings failed for ' + name + ', using defaults.', err);
+            }
+
+            generatePdfForCommodity(name, meta.latin, temp, humid, light, co2, 'Good', 95.0);
+        }
+
+        // ── Populate the commodity dropdown ──────────────────────────────────────
+        function populateFruitDropdown() {
+            const sel = document.getElementById('repFruit');
+            if (!sel) return;
+            sel.innerHTML = '';
+            COMMODITY_META.forEach(function(c) {
+                const opt = document.createElement('option');
+                opt.value = c.name;
+                opt.textContent = c.name + ' (' + c.latin + ')';
+                sel.appendChild(opt);
+            });
+        }
+
+        // ── Page initialisation ───────────────────────────────────────────────────
+        document.addEventListener('DOMContentLoaded', async function() {
+            // Populate dropdown immediately (no API needed)
+            populateFruitDropdown();
+
+            var fruitCounts = null;
+            var totalRecords = null;
+
+            try {
+                if (window.apiClient && typeof window.apiClient.getDatasetSummary === 'function') {
+                    const summary = await window.apiClient.getDatasetSummary();
+                    if (summary) {
+                        fruitCounts  = summary.fruit_counts  || null;
+                        totalRecords = summary.total_records != null ? summary.total_records : null;
+                        if (totalRecords != null) { _datasetTotal = totalRecords; }
+                    }
+                }
+            } catch (err) {
+                console.warn('FreshTrack: getDatasetSummary failed, rendering cards with fallback counts.', err);
+            }
+
+            // Render all 13 audit cards
+            renderAuditCards(fruitCounts);
+
+            // Update row-count badge
+            const badge = document.getElementById('datasetRowCount');
+            if (badge && totalRecords != null) {
+                badge.textContent = Number(totalRecords).toLocaleString() + ' Rows';
+            }
+        });
+
+        // ── Existing PDF generators (unchanged) ──────────────────────────────────
         function generatePdfForCommodity(fruit, latin, temp, humid, light, co2, verdict, conf) {
             if (!window.jspdf || !window.jspdf.jsPDF) {
                 alert("PDF Engine is initializing. Please try again in a moment.");
@@ -769,15 +810,21 @@
             doc.text("2. Key Evaluation Metrics", 14, y);
 
             y += 10;
+            var _mcTotal = (_datasetTotal != null) ? _datasetTotal : 10738;
+            var _mcTrain = Math.round(_mcTotal * 0.8);
+            var _mcTest  = _mcTotal - _mcTrain;
+            var _splitStr = "80% Train (" + _mcTrain.toLocaleString() + ") / 20% Test (" + _mcTest.toLocaleString() + ")";
+            var _commStr  = "13 commodities: Tomato, Banana, Orange, Apple, Grapes, Mango,";
+            var _commStr2 = "Papaya, Strawberry, Carrot, Potato, Spinach, Broccoli, Cucumber";
             const metrics = [
-                ["Total Cleaned Observations", "8,738"],
-                ["Training / Test Split", "80% Train (6,990) / 20% Test (1,748)"],
+                ["Total Cleaned Observations", Number(_mcTotal).toLocaleString()],
+                ["Training / Test Split", _splitStr],
                 ["F1-Score / Accuracy", "99.94% (Near-Zero False Positive Rate)"],
                 ["Cross-Validation F1", "99.91% +/- 0.05% across 5 Folds"],
-                ["Supported Commodities", "Tomato, Banana, Orange"]
+                ["Supported Commodities", _commStr]
             ];
 
-            metrics.forEach(m => {
+            metrics.forEach(function(m, idx) {
                 doc.setFont("helvetica", "bold");
                 doc.setTextColor(15, 23, 42);
                 doc.text(m[0] + ":", 14, y);
@@ -785,6 +832,11 @@
                 doc.setTextColor(16, 163, 74);
                 doc.text(m[1], 80, y);
                 y += 9;
+                // After the last row (Supported Commodities), add the continuation line
+                if (idx === metrics.length - 1) {
+                    doc.text(_commStr2, 80, y);
+                    y += 9;
+                }
             });
 
             doc.save("FreshTrack_ML_Model_Card.pdf");

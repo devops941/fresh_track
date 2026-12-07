@@ -26,7 +26,7 @@ DEFAULT_ORIGINAL_PATH = BACKEND_DIR / "data" / "original" / "Dataset.csv"
 DEFAULT_PROCESSED_PATH = BACKEND_DIR / "data" / "processed" / "freshtrack_cleaned.csv"
 
 # Target fruit subset for Phase 2
-RETAINED_FRUITS = ["Tomato", "Banana", "Orange"]
+RETAINED_FRUITS = ["Tomato", "Banana", "Orange", "Apple", "Grapes", "Mango", "Papaya", "Strawberry", "Carrot", "Potato", "Spinach", "Broccoli", "Cucumber"]
 
 # Standardized column name mapping (correcting dataset typographical errors)
 COLUMN_MAPPING = {

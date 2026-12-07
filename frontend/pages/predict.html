@@ -505,6 +505,16 @@
                                     <option value="Tomato" selected>🍅 Tomato (Solanum lycopersicum)</option>
                                     <option value="Banana">🍌 Banana (Musa acuminata)</option>
                                     <option value="Orange">🍊 Orange (Citrus sinensis)</option>
+                                    <option value="Apple">🍎 Apple (Malus domestica)</option>
+                                    <option value="Grapes">🍇 Grapes (Vitis vinifera)</option>
+                                    <option value="Mango">🥭 Mango (Mangifera indica)</option>
+                                    <option value="Papaya">🍈 Papaya (Carica papaya)</option>
+                                    <option value="Strawberry">🍓 Strawberry (Fragaria ananassa)</option>
+                                    <option value="Carrot">🥕 Carrot (Daucus carota)</option>
+                                    <option value="Potato">🥔 Potato (Solanum tuberosum)</option>
+                                    <option value="Spinach">🥬 Spinach (Spinacia oleracea)</option>
+                                    <option value="Broccoli">🥦 Broccoli (Brassica oleracea)</option>
+                                    <option value="Cucumber">🥒 Cucumber (Cucumis sativus)</option>
                                 </select>
                             </div>
                         </div>
@@ -523,7 +533,7 @@
                         <div id="datasetSamplesPanel" class="mb-3 p-3 rounded-3" style="background-color: #F8FAFC; border: 1px solid var(--border-color);">
                             <div class="d-flex justify-content-between align-items-center mb-2">
                                 <span class="small fw-bold text-dark"><i class="bi bi-table text-success me-1"></i> Actual Records in CSV:</span>
-                                <span class="badge bg-light text-secondary border">8,738 Verified Records</span>
+                                <span class="badge bg-light text-secondary border" id="datasetRecordBadge">10,738 Verified Records</span>
                             </div>
                             <div class="table-responsive rounded-2 border" style="max-height: 135px; overflow-y: auto;">
                                 <table class="table table-sm table-hover mb-0" style="font-size: 0.78rem;">
@@ -853,6 +863,36 @@
                     ? `<i class="bi bi-database me-1"></i> ${currentRecordLabel}`
                     : `<i class="bi bi-person-check me-1"></i> User Provided Measurements`;
 
+                // FIX 1: Save analysis to localStorage + MongoDB history
+                try {
+                    const newAuditEntry = {
+                        id: "ANALYSIS-" + Date.now(),
+                        timestamp: Date.now(),
+                        fruit: fruit,
+                        fruit_type: fruit,
+                        temperature_c: parseFloat(temp.toFixed(1)),
+                        humidity_percent: parseFloat(humid.toFixed(1)),
+                        light_lux: parseFloat(light.toFixed(1)),
+                        co2_ppm: Math.round(co2),
+                        actual_quality: isGood ? "Good" : "Bad",
+                        predicted_quality: isGood ? "Good" : "Bad",
+                        confidence_score: parseFloat(confPct),
+                        source: currentWorkflow === "dataset" ? currentRecordLabel : "Manual Reading",
+                        is_manual: currentWorkflow !== "dataset",
+                        diagnosis: res.diagnosis || (isGood ? "Optimal storage environment" : "Critical decay risk detected")
+                    };
+                    const existingHistory = JSON.parse(localStorage.getItem("freshtrack_analysis_history") || "[]");
+                    existingHistory.unshift(newAuditEntry);
+                    if (existingHistory.length > 50) existingHistory.pop();
+                    localStorage.setItem("freshtrack_analysis_history", JSON.stringify(existingHistory));
+                    // Persist to MongoDB (non-blocking; localStorage above is the offline fallback)
+                    if (window.apiClient && window.apiClient.saveHistory) {
+                        window.apiClient.saveHistory(newAuditEntry).catch(err => console.warn("Mongo history save failed:", err));
+                    }
+                } catch (e) {
+                    console.warn("Could not save to history:", e);
+                }
+
             } catch (err) {
                 alert("Prediction Error: " + err.message);
             }
@@ -866,12 +906,19 @@
             const { jsPDF } = window.jspdf;
             const doc = new jsPDF();
             const fruit = document.getElementById("selectFruit").value;
-            const temp = document.getElementById("inputTemp").value;
-            const humid = document.getElementById("inputHumid").value;
-            const light = document.getElementById("inputLight").value;
-            const co2 = document.getElementById("inputCO2").value;
+            // FIX 3: Read on-screen result table cells so the PDF always matches the displayed UI
+            const cellText = (id) => (document.getElementById(id).textContent || "").trim();
+            const tempTxt = cellText("tableResTemp");
+            const humidTxt = cellText("tableResHumid");
+            const lightTxt = cellText("tableResLight");
+            const co2Txt = cellText("tableResCO2");
             const isGood = lastResult ? (lastResult.predicted_quality === "Good" || lastResult.quality_prediction === "Good") : true;
-            const confRaw = lastResult ? (lastResult.confidence_score !== undefined ? lastResult.confidence_score : 0.95) : 0.923;
+            // FIX 3: Robust confidence fallback: confidence_score → confidence → 0.923
+            let confRaw = 0.923;
+            if (lastResult) {
+                confRaw = lastResult.confidence_score !== undefined ? lastResult.confidence_score
+                        : (lastResult.confidence !== undefined ? lastResult.confidence : 0.95);
+            }
             const conf = ((confRaw <= 1 ? confRaw * 100 : confRaw)).toFixed(1);
 
             // Header Banner
@@ -914,10 +961,10 @@
 
             const rows = [
                 ["Produce Commodity", fruit],
-                ["Storage Temperature", temp + " °C"],
-                ["Relative Humidity", humid + " %"],
-                ["Lighting Illuminance", light + " Lux"],
-                ["Carbon Dioxide (CO2)", co2 + " ppm"]
+                ["Storage Temperature", tempTxt],
+                ["Relative Humidity", humidTxt],
+                ["Lighting Illuminance", lightTxt],
+                ["Carbon Dioxide (CO2)", co2Txt]
             ];
 
             let y = 78;
@@ -959,12 +1006,26 @@
         document.addEventListener("DOMContentLoaded", () => {
             const params = new URLSearchParams(window.location.search);
             const fruitParam = params.get("fruit");
-            if (fruitParam && ["Tomato", "Banana", "Orange"].includes(fruitParam)) {
+            if (fruitParam && ["Tomato", "Banana", "Orange", "Apple", "Grapes", "Mango", "Papaya", "Strawberry", "Carrot", "Potato", "Spinach", "Broccoli", "Cucumber"].includes(fruitParam)) {
                 document.getElementById("selectFruit").value = fruitParam;
                 onFruitChange();
             } else {
                 loadCsvSamples("Tomato");
             }
+
+            // FIX 2: Update the dataset record count badge live from the API
+            (async () => {
+                try {
+                    const summary = await window.apiClient.getDatasetSummary();
+                    if (summary && summary.total_records) {
+                        document.getElementById("datasetRecordBadge").textContent =
+                            summary.total_records.toLocaleString() + " Verified Records";
+                    }
+                } catch (e) {
+                    // API unavailable — fall back to known correct count
+                    document.getElementById("datasetRecordBadge").textContent = "10,738 Verified Records";
+                }
+            })();
         });
     </script>
 </body>

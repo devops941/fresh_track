@@ -1,7 +1,7 @@
 from typing import List, Dict, Any, Optional
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-SUPPORTED_FRUITS = ["Tomato", "Orange", "Banana"]
+SUPPORTED_FRUITS = ["Tomato", "Banana", "Orange", "Apple", "Grapes", "Mango", "Papaya", "Strawberry", "Carrot", "Potato", "Spinach", "Broccoli", "Cucumber"]
 
 class PredictionRequest(BaseModel):
     fruit_type: str = Field(

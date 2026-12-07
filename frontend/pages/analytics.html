@@ -361,7 +361,7 @@
             <div class="viewport-topbar">
                 <div>
                     <h1 class="page-title">Analytics &amp; Insights</h1>
-                    <p class="page-sub" id="pageSubHeading">Explore detailed statistical analysis and storage trends across 8,738 clean observations</p>
+                    <p class="page-sub" id="pageSubHeading">Explore detailed statistical analysis and storage trends across 10,738 clean observations</p>
                 </div>
 
                 <div class="auditor-profile-chip">
@@ -402,8 +402,8 @@
                             </div>
                         </div>
                         <div class="d-flex justify-content-center gap-4 mt-3 small fw-bold" id="legendDonut">
-                            <div><span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background: #10B981;"></span> Good (4,553)</div>
-                            <div><span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background: #F97316;"></span> Bad (4,185)</div>
+                            <div><span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background: #16A34A;"></span> Good (4,553)</div>
+                            <div><span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background: #DC2626;"></span> Bad (4,185)</div>
                         </div>
                     </div>
                 </div>
@@ -517,11 +517,11 @@
                         <div class="saas-card-title">
                             <span id="titleBar">Fruit-wise Comparison</span>
                             <div class="d-flex gap-3 small fw-bold" id="legendBar">
-                                <span style="color: #10B981;">● Good</span>
-                                <span style="color: #F97316;">● Bad</span>
+                                <span style="color: #16A34A;">● Good</span>
+                                <span style="color: #DC2626;">● Bad</span>
                             </div>
                         </div>
-                        <p class="small text-secondary mb-2" id="subBar">Healthy vs Degraded breakdown across all 3 fruit commodities.</p>
+                        <p class="small text-secondary mb-2" id="subBar">Healthy vs Degraded breakdown across all 13 commodities.</p>
                         <div style="height: 250px;">
                             <canvas id="chartFruitComparison"></canvas>
                         </div>
@@ -533,7 +533,7 @@
             <div class="saas-card">
                 <div class="saas-card-title">
                     <span id="titleTable">Pandas Summary Statistics</span>
-                    <span class="badge bg-success-subtle text-success border border-success-subtle" id="badgeTable">8,738 Clean Observations</span>
+                    <span class="badge bg-success-subtle text-success border border-success-subtle" id="badgeTable">10,738 Clean Observations</span>
                 </div>
                 <p class="small text-secondary mb-3" id="subTable">Parametric indicators computed across storage measurements in Python Pandas.</p>
 
@@ -606,15 +606,139 @@
 
     <!-- Bootstrap Bundle JS -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- FreshTrack API Client -->
+    <script src="../js/api.js"></script>
     <script>
         let chartDonutInstance = null;
         let chartLine1Instance = null;
         let chartLine2Instance = null;
         let chartBarInstance = null;
 
-        document.addEventListener("DOMContentLoaded", () => {
+        // Commodity emoji map
+        const COMMODITY_EMOJI = {
+            "Tomato": "🍅", "Banana": "🍌", "Orange": "🍊", "Apple": "🍎",
+            "Grapes": "🍇", "Mango": "🥭", "Papaya": "🍈", "Strawberry": "🍓",
+            "Carrot": "🥕", "Potato": "🥔", "Spinach": "🥬", "Broccoli": "🥦",
+            "Cucumber": "🥒"
+        };
+
+        // Cached API data for use across tab switches
+        let _fruitData = null;   // getFruitAnalysis() result
+        let _summaryData = null; // getDatasetSummary() result
+        let _envData = null;     // getEnvironmentalAnalysis() result
+        let _scatterData = null; // getScatterData("All") result
+        let _trendsData = null;  // getQualityTrends() result
+        let _corrData = null;    // getCorrelation() result
+
+        // Track which tab is currently shown so we can re-render after data loads
+        let currentView = "quality";
+
+        document.addEventListener("DOMContentLoaded", async () => {
             initAllCharts();
+            await loadAnalyticsData();
         });
+
+        async function loadAnalyticsData() {
+            try {
+                // Fetch all endpoints in parallel
+                const [fruitResult, summaryResult, envResult, scatterResult, trendsResult, corrResult] = await Promise.all([
+                    window.apiClient.getFruitAnalysis().catch(e => { console.warn("getFruitAnalysis failed:", e); return null; }),
+                    window.apiClient.getDatasetSummary().catch(e => { console.warn("getDatasetSummary failed:", e); return null; }),
+                    window.apiClient.getEnvironmentalAnalysis().catch(e => { console.warn("getEnvironmentalAnalysis failed:", e); return null; }),
+                    window.apiClient.getScatterData("All").catch(e => { console.warn("getScatterData failed:", e); return null; }),
+                    window.apiClient.getQualityTrends().catch(e => { console.warn("getQualityTrends failed:", e); return null; }),
+                    window.apiClient.getCorrelation().catch(e => { console.warn("getCorrelation failed:", e); return null; })
+                ]);
+                _fruitData   = fruitResult;
+                _summaryData = summaryResult;
+                _envData     = envResult;
+                _scatterData = scatterResult;
+                _trendsData  = trendsResult;
+                _corrData    = corrResult;
+                // Re-render the active tab now that data is loaded
+                switchView(currentView);
+            } catch (err) {
+                console.error("Analytics API error:", err);
+                showApiError("Unable to load live data. Displaying static reference data.");
+            }
+        }
+
+        function showApiError(msg) {
+            const banner = document.createElement("div");
+            banner.className = "alert alert-warning alert-dismissible fade show mx-0 mb-3";
+            banner.setAttribute("role", "alert");
+            banner.innerHTML = `<i class="bi bi-exclamation-triangle-fill me-2"></i>${msg}
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>`;
+            const viewport = document.querySelector(".main-viewport");
+            viewport.insertBefore(banner, viewport.children[1]);
+        }
+
+        // Helper: apply heatmap data from _corrData to the static HTML table
+        function renderHeatmap() {
+            if (!_corrData || !_corrData.matrix || !_corrData.labels) return;
+            const matrix = _corrData.matrix;
+            const labels = _corrData.labels;
+            // Short display labels for row headers (match the existing thead column names)
+            const rowLabels = ["Temp (°C)", "Humid (%)", "Light (Lux)", "CO₂ (ppm)", "Quality Class"];
+            const tbody = document.querySelector(".heatmap-grid-table tbody");
+            if (!tbody) return;
+            tbody.innerHTML = matrix.map((row, ri) => {
+                const cells = row.map(v => {
+                    const val = typeof v === "number" ? v : parseFloat(v) || 0;
+                    const abs = Math.abs(val);
+                    let bg, color;
+                    if (Math.abs(val - 1.0) < 0.001) {
+                        bg = "#059669"; color = "#FFFFFF";
+                    } else if (val > 0) {
+                        bg = `rgba(16,185,129,${Math.min(abs, 1).toFixed(2)})`;
+                        color = abs > 0.4 ? "#064E3B" : "#334155";
+                    } else {
+                        bg = `rgba(239,68,68,${Math.min(abs, 1).toFixed(2)})`;
+                        color = abs > 0.4 ? "#7F1D1D" : "#334155";
+                    }
+                    const sign = val >= 0 ? "+" : "";
+                    return `<td style="background-color:${bg};color:${color};">${sign}${val.toFixed(2)}</td>`;
+                }).join("");
+                return `<tr><td class="table-light text-start fw-bold">${rowLabels[ri] || labels[ri]}</td>${cells}</tr>`;
+            }).join("");
+        }
+
+        function _setCommodityTableView(fruits, names) {
+            const tblHead = document.getElementById("tblHead");
+            const tblBody = document.getElementById("tblPandasStats");
+            const count   = names.length;
+
+            tblHead.innerHTML = `<tr>
+                <th>Commodity</th>
+                <th>Total Records</th>
+                <th>Good Quality</th>
+                <th>Bad Quality</th>
+                <th>Good %</th>
+                <th>Bad %</th>
+            </tr>`;
+
+            tblBody.innerHTML = names.map(name => {
+                const d = fruits[name] || {};
+                const emoji = COMMODITY_EMOJI[name] || "🌿";
+                const total = (d.total || 0).toLocaleString();
+                const good  = (d.good_count || 0).toLocaleString();
+                const bad   = (d.bad_count  || 0).toLocaleString();
+                const goodP = parseFloat(d.good_percentage || 0).toFixed(1);
+                const badP  = parseFloat(d.bad_percentage  || 0).toFixed(1);
+                return `<tr>
+                    <td><strong>${emoji} ${name}</strong></td>
+                    <td class="fw-bold">${total}</td>
+                    <td class="text-success fw-bold">${good}</td>
+                    <td class="text-danger fw-bold">${bad}</td>
+                    <td class="text-success fw-bold">${goodP}%</td>
+                    <td class="text-danger fw-bold">${badP}%</td>
+                </tr>`;
+            }).join("");
+
+            document.getElementById("titleTable").textContent  = "Produce Commodity Profiles";
+            document.getElementById("badgeTable").textContent  = `${count} Commodities`;
+            document.getElementById("subTable").textContent    = "Quality breakdown per commodity sourced live from the FreshTrack dataset API.";
+        }
 
         function initAllCharts() {
             // 1. Donut Chart
@@ -624,8 +748,8 @@
                 data: {
                     labels: ["Good Quality", "Bad Quality"],
                     datasets: [{
-                        data: [54.9, 45.1],
-                        backgroundColor: ["#10B981", "#F97316"],
+                        data: [0, 0],
+                        backgroundColor: ["#16A34A", "#DC2626"],
                         borderWidth: 0,
                         hoverOffset: 4
                     }]
@@ -639,16 +763,16 @@
                 }
             });
 
-            // 2. Line 1: Temp
+            // 2. Line 1: placeholder — overwritten by switchView after data loads
             const ctxLine1 = document.getElementById("chartTempLine").getContext("2d");
             chartLine1Instance = new Chart(ctxLine1, {
                 type: "line",
                 data: {
-                    labels: ["10°C", "15°C", "20°C", "25°C", "30°C", "35°C"],
+                    labels: [],
                     datasets: [
                         {
-                            label: "Good Quality",
-                            data: [78, 85, 92, 88, 45, 12],
+                            label: "Good Quality %",
+                            data: [],
                             borderColor: "#10B981",
                             backgroundColor: "rgba(16, 185, 129, 0.08)",
                             tension: 0.35,
@@ -657,8 +781,8 @@
                             pointRadius: 4
                         },
                         {
-                            label: "Bad Quality",
-                            data: [22, 15, 8, 12, 55, 88],
+                            label: "Bad Quality %",
+                            data: [],
                             borderColor: "#F97316",
                             backgroundColor: "transparent",
                             tension: 0.35,
@@ -687,16 +811,16 @@
                 }
             });
 
-            // 3. Line 2: Humid
+            // 3. Line 2: placeholder — overwritten by switchView after data loads
             const ctxLine2 = document.getElementById("chartHumidLine").getContext("2d");
             chartLine2Instance = new Chart(ctxLine2, {
                 type: "line",
                 data: {
-                    labels: ["40%", "50%", "60%", "70%", "80%", "90%"],
+                    labels: [],
                     datasets: [
                         {
-                            label: "Good Quality",
-                            data: [30, 52, 78, 94, 91, 75],
+                            label: "Good Quality %",
+                            data: [],
                             borderColor: "#10B981",
                             backgroundColor: "rgba(16, 185, 129, 0.08)",
                             tension: 0.35,
@@ -705,8 +829,8 @@
                             pointRadius: 4
                         },
                         {
-                            label: "Bad Quality",
-                            data: [70, 48, 22, 6, 9, 25],
+                            label: "Bad Quality %",
+                            data: [],
                             borderColor: "#F97316",
                             backgroundColor: "transparent",
                             tension: 0.35,
@@ -735,15 +859,15 @@
                 }
             });
 
-            // 4. Bar: Fruit Comparison
+            // 4. Bar: Fruit Comparison (placeholder — overwritten by switchView after data loads)
             const ctxBar = document.getElementById("chartFruitComparison").getContext("2d");
             chartBarInstance = new Chart(ctxBar, {
                 type: "bar",
                 data: {
-                    labels: ["Tomato", "Banana", "Orange"],
+                    labels: [],
                     datasets: [
-                        { label: "Good Quality", data: [62, 56, 52], backgroundColor: "#10B981", borderRadius: 6 },
-                        { label: "Bad Quality", data: [38, 44, 48], backgroundColor: "#F97316", borderRadius: 6 }
+                        { label: "Good Quality", data: [], backgroundColor: "#16A34A", borderRadius: 6 },
+                        { label: "Bad Quality",  data: [], backgroundColor: "#DC2626", borderRadius: 6 }
                     ]
                 },
                 options: {
@@ -758,7 +882,7 @@
                             grid: { color: "#F1F5F9" }
                         },
                         x: {
-                            ticks: { color: "#334155", font: { weight: "600", size: 11 } },
+                            ticks: { color: "#334155", font: { weight: "600", size: 9 }, maxRotation: 45, minRotation: 30 },
                             grid: { display: false }
                         }
                     },
@@ -769,6 +893,7 @@
 
         // DYNAMIC TAB SWITCHER WITH COMPLETE UI TRANSFORMATION
         function switchView(view) {
+            currentView = view;
             const tabs = ["tabQualityBtn", "tabEnvBtn", "tabFruitBtn"];
             tabs.forEach(t => document.getElementById(t).className = "btn-tab-pill");
 
@@ -794,193 +919,355 @@
             const tblHead = document.getElementById("tblHead");
             const tblBody = document.getElementById("tblPandasStats");
 
-            if (view === "quality") {
-                // 1. QUALITY OVERVIEW
-                document.getElementById("tabQualityBtn").className = "btn-tab-pill active";
-                pageSub.textContent = "Explore detailed statistical analysis and storage trends across 8,738 clean observations";
+            // Helper: apply bins data from _trendsData to a line chart
+            function applyTrendBins(chart, sensor, titleEl, titleText, colorGood, colorBad) {
+                titleEl.textContent = titleText;
+                if (_trendsData && _trendsData.sensors && _trendsData.sensors[sensor]) {
+                    const bins = _trendsData.sensors[sensor].bins || [];
+                    chart.data.labels = bins.map(b => b.label);
+                    chart.data.datasets[0].label = "Good Quality %";
+                    chart.data.datasets[0].data  = bins.map(b => b.good_percentage);
+                    chart.data.datasets[0].borderColor = colorGood;
+                    chart.data.datasets[0].backgroundColor = colorGood === "#10B981"
+                        ? "rgba(16,185,129,0.08)" : colorGood === "#6366F1"
+                        ? "rgba(99,102,241,0.08)" : "rgba(16,185,129,0.08)";
+                    chart.data.datasets[1].label = "Bad Quality %";
+                    chart.data.datasets[1].data  = bins.map(b => b.bad_percentage);
+                    chart.data.datasets[1].borderColor = colorBad;
+                } else {
+                    chart.data.labels = [];
+                    chart.data.datasets[0].data = [];
+                    chart.data.datasets[1].data = [];
+                }
+                chart.update();
+            }
 
-                // Donut
+            if (view === "quality") {
+                // ══════════════════════════════════════════════════
+                // 1. QUALITY OVERVIEW
+                // ══════════════════════════════════════════════════
+                document.getElementById("tabQualityBtn").className = "btn-tab-pill active";
+                const totalRec = (_summaryData && _summaryData.total_records) ? _summaryData.total_records.toLocaleString() : "—";
+                pageSub.textContent = `Explore detailed statistical analysis and storage trends across ${totalRec} clean observations`;
+
+                // Donut — real Good vs Bad from getDatasetSummary()
                 tDonut.textContent = "Good vs Bad Distribution";
-                vDonut.textContent = "54.9%";
                 vDonut.className = "donut-number-bold text-success";
                 lDonut.textContent = "Good Quality";
-                legDonut.innerHTML = `<div><span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background: #10B981;"></span> Good (4,553)</div><div><span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background: #F97316;"></span> Bad (4,185)</div>`;
-                chartDonutInstance.data.labels = ["Good Quality", "Bad Quality"];
-                chartDonutInstance.data.datasets[0].data = [54.9, 45.1];
-                chartDonutInstance.data.datasets[0].backgroundColor = ["#10B981", "#F97316"];
+                if (_summaryData) {
+                    const gPct = parseFloat(_summaryData.good_quality_percentage) || 0;
+                    const bPct = parseFloat(_summaryData.bad_quality_percentage)  || 0;
+                    const tot  = _summaryData.total_records || 0;
+                    const tG   = _summaryData.good_quality_count || Math.round(tot * gPct / 100);
+                    const tB   = _summaryData.bad_quality_count  || (tot - tG);
+                    vDonut.textContent = gPct.toFixed(1) + "%";
+                    legDonut.innerHTML =
+                        `<div><span class="d-inline-block rounded-circle me-1" style="width:10px;height:10px;background:#16A34A;"></span> Good (${tG.toLocaleString()})</div>` +
+                        `<div><span class="d-inline-block rounded-circle me-1" style="width:10px;height:10px;background:#DC2626;"></span> Bad (${tB.toLocaleString()})</div>`;
+                    chartDonutInstance.data.labels = ["Good Quality", "Bad Quality"];
+                    chartDonutInstance.data.datasets[0].data = [gPct, bPct];
+                    chartDonutInstance.data.datasets[0].backgroundColor = ["#16A34A", "#DC2626"];
+                } else {
+                    vDonut.textContent = "—";
+                    legDonut.innerHTML = `<div>Data loading…</div>`;
+                    chartDonutInstance.data.labels = ["Good Quality", "Bad Quality"];
+                    chartDonutInstance.data.datasets[0].data = [0, 0];
+                    chartDonutInstance.data.datasets[0].backgroundColor = ["#16A34A", "#DC2626"];
+                }
                 chartDonutInstance.update();
 
-                // Line 1
-                tLine1.textContent = "Temperature vs Quality";
+                // Line 1 — Temperature bins from getQualityTrends()
                 legLine1.innerHTML = `<span style="color: #10B981; font-weight: 700;">● Good</span> <span style="color: #F97316; font-weight: 700;">● Bad</span>`;
-                chartLine1Instance.data.labels = ["10°C", "15°C", "20°C", "25°C", "30°C", "35°C"];
-                chartLine1Instance.data.datasets[0].label = "Good Quality";
-                chartLine1Instance.data.datasets[0].data = [78, 85, 92, 88, 45, 12];
-                chartLine1Instance.data.datasets[0].borderColor = "#10B981";
-                chartLine1Instance.data.datasets[1].label = "Bad Quality";
-                chartLine1Instance.data.datasets[1].data = [22, 15, 8, 12, 55, 88];
-                chartLine1Instance.data.datasets[1].borderColor = "#F97316";
-                chartLine1Instance.update();
+                applyTrendBins(chartLine1Instance, "temperature_c", tLine1, "Temperature vs Quality", "#10B981", "#F97316");
 
-                // Line 2
-                tLine2.textContent = "Humidity vs Quality";
+                // Line 2 — Humidity bins from getQualityTrends()
                 legLine2.innerHTML = `<span style="color: #10B981; font-weight: 700;">● Good</span> <span style="color: #F97316; font-weight: 700;">● Bad</span>`;
-                chartLine2Instance.data.labels = ["40%", "50%", "60%", "70%", "80%", "90%"];
-                chartLine2Instance.data.datasets[0].label = "Good Quality";
-                chartLine2Instance.data.datasets[0].data = [30, 52, 78, 94, 91, 75];
-                chartLine2Instance.data.datasets[0].borderColor = "#10B981";
-                chartLine2Instance.data.datasets[1].label = "Bad Quality";
-                chartLine2Instance.data.datasets[1].data = [70, 48, 22, 6, 9, 25];
-                chartLine2Instance.data.datasets[1].borderColor = "#F97316";
-                chartLine2Instance.update();
+                applyTrendBins(chartLine2Instance, "humidity_percent", tLine2, "Humidity vs Quality", "#10B981", "#F97316");
 
-                // Bar
+                // Bar — real Good%/Bad% per fruit from getFruitAnalysis()
                 tBar.textContent = "Fruit-wise Comparison";
-                sBar.textContent = "Healthy vs Degraded breakdown across all 3 fruit commodities.";
-                legBar.innerHTML = `<span style="color: #10B981;">● Good</span> <span style="color: #F97316;">● Bad</span>`;
-                chartBarInstance.data.labels = ["Tomato", "Banana", "Orange"];
-                chartBarInstance.data.datasets = [
-                    { label: "Good Quality", data: [62, 56, 52], backgroundColor: "#10B981", borderRadius: 6 },
-                    { label: "Bad Quality", data: [38, 44, 48], backgroundColor: "#F97316", borderRadius: 6 }
-                ];
+                legBar.innerHTML = `<span style="color: #16A34A;">● Good</span> <span style="color: #DC2626;">● Bad</span>`;
+                if (_fruitData && _fruitData.fruits) {
+                    const fruits = _fruitData.fruits;
+                    const names  = Object.keys(fruits);
+                    sBar.textContent = `Healthy vs Degraded breakdown across all ${names.length} commodities.`;
+                    chartBarInstance.data.labels = names;
+                    chartBarInstance.data.datasets = [
+                        { label: "Good Quality", data: names.map(n => parseFloat(fruits[n].good_percentage) || 0), backgroundColor: "#16A34A", borderRadius: 6 },
+                        { label: "Bad Quality",  data: names.map(n => parseFloat(fruits[n].bad_percentage)  || 0), backgroundColor: "#DC2626", borderRadius: 6 }
+                    ];
+                } else {
+                    sBar.textContent = "Data loading…";
+                    chartBarInstance.data.labels = [];
+                    chartBarInstance.data.datasets = [
+                        { label: "Good Quality", data: [], backgroundColor: "#16A34A", borderRadius: 6 },
+                        { label: "Bad Quality",  data: [], backgroundColor: "#DC2626", borderRadius: 6 }
+                    ];
+                }
+                chartBarInstance.options.scales.x.ticks = { color: "#334155", font: { weight: "600", size: 9 }, maxRotation: 45, minRotation: 30 };
                 chartBarInstance.update();
 
-                // Table
+                // Table — real descriptive statistics from getScatterData("All")
                 tTable.textContent = "Pandas Summary Statistics";
-                bTable.textContent = "8,738 Clean Observations";
+                bTable.textContent = (_summaryData && _summaryData.total_records) ? `${_summaryData.total_records.toLocaleString()} Clean Observations` : "—";
                 sTable.textContent = "Parametric indicators computed across storage measurements in Python Pandas.";
                 tblHead.innerHTML = `<tr><th>Parameter</th><th>Unit</th><th>Mean (μ)</th><th>Std Dev (σ)</th><th>Min</th><th>25% (Q1)</th><th>Median (50%)</th><th>75% (Q3)</th><th>Max</th></tr>`;
-                tblBody.innerHTML = `
-                    <tr><td><strong>Storage Temperature</strong></td><td><span class="badge bg-light text-secondary border">°C</span></td><td class="fw-bold text-success">22.84</td><td>4.12</td><td>12.0</td><td>19.5</td><td class="fw-bold text-dark">23.0</td><td>26.2</td><td>34.5</td></tr>
-                    <tr><td><strong>Relative Humidity</strong></td><td><span class="badge bg-light text-secondary border">%</span></td><td class="fw-bold text-success">82.35</td><td>8.45</td><td>60.0</td><td>76.0</td><td class="fw-bold text-dark">83.5</td><td>89.0</td><td>98.0</td></tr>
-                    <tr><td><strong>Lighting Illuminance</strong></td><td><span class="badge bg-light text-secondary border">Lux</span></td><td class="fw-bold text-success">145.2</td><td>78.6</td><td>5.0</td><td>80.0</td><td class="fw-bold text-dark">140.0</td><td>210.0</td><td>450.0</td></tr>
-                    <tr><td><strong>Carbon Dioxide (CO₂)</strong></td><td><span class="badge bg-light text-secondary border">ppm</span></td><td class="fw-bold text-success">342.1</td><td>52.3</td><td>250.0</td><td>305.0</td><td class="fw-bold text-dark">340.0</td><td>380.0</td><td>520.0</td></tr>
-                `;
+
+                if (_scatterData && _scatterData.descriptive_statistics) {
+                    const ds = _scatterData.descriptive_statistics;
+                    const r = v => (v !== undefined && v !== null) ? parseFloat(v).toFixed(2) : "—";
+                    const sensors = [
+                        { key: "temperature_c",   label: "Storage Temperature",   unit: "°C"  },
+                        { key: "humidity_percent", label: "Relative Humidity",     unit: "%"   },
+                        { key: "light_lux",        label: "Lighting Illuminance",  unit: "Lux" },
+                        { key: "co2_ppm",          label: "Carbon Dioxide (CO₂)", unit: "ppm" }
+                    ];
+                    tblBody.innerHTML = sensors.map(s => {
+                        const d = ds[s.key] || {};
+                        return `<tr>
+                            <td><strong>${s.label}</strong></td>
+                            <td><span class="badge bg-light text-secondary border">${s.unit}</span></td>
+                            <td class="fw-bold text-success">${r(d.mean)}</td>
+                            <td>${r(d.std)}</td>
+                            <td>${r(d.min)}</td>
+                            <td>${r(d["25%"])}</td>
+                            <td class="fw-bold text-dark">${r(d["50%"])}</td>
+                            <td>${r(d["75%"])}</td>
+                            <td>${r(d.max)}</td>
+                        </tr>`;
+                    }).join("");
+                } else {
+                    tblBody.innerHTML = `<tr><td colspan="9" class="text-center text-muted">Loading statistics…</td></tr>`;
+                }
+
+                // Render correlation heatmap from getCorrelation()
+                renderHeatmap();
 
             } else if (view === "env") {
+                // ══════════════════════════════════════════════════
                 // 2. ENVIRONMENTAL ANALYSIS
+                // ══════════════════════════════════════════════════
                 document.getElementById("tabEnvBtn").className = "btn-tab-pill active";
                 pageSub.textContent = "Multi-sensor climate investigation: Carbon Dioxide, Lighting, Temperature, and Relative Humidity kinetics";
 
-                // Donut: Feature Importance
+                // Donut — real Sensor Predictive Weights from getCorrelation()
                 tDonut.textContent = "Sensor Predictive Weight (Importance)";
-                vDonut.textContent = "34%";
                 vDonut.className = "donut-number-bold text-primary";
-                lDonut.textContent = "Top: CO₂ Factor";
-                legDonut.innerHTML = `<div><span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background: #6366F1;"></span> CO₂ (34%)</div><div><span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background: #F59E0B;"></span> Light (28%)</div><div><span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background: #EF4444;"></span> Temp (22%)</div><div><span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background: #10B981;"></span> RH (16%)</div>`;
-                chartDonutInstance.data.labels = ["CO₂ Concentration", "Light Illuminance", "Temperature", "Relative Humidity"];
-                chartDonutInstance.data.datasets[0].data = [34, 28, 22, 16];
-                chartDonutInstance.data.datasets[0].backgroundColor = ["#6366F1", "#F59E0B", "#EF4444", "#10B981"];
+                const donutSliceColors = ["#6366F1", "#F59E0B", "#EF4444", "#10B981"];
+                if (_corrData && _corrData.sensor_weights && _corrData.sensor_weights.length) {
+                    const ws = _corrData.sensor_weights; // sorted desc
+                    const topW = ws[0];
+                    vDonut.textContent = topW.weight.toFixed(1) + "%";
+                    lDonut.textContent = "Top: " + topW.label;
+                    legDonut.innerHTML = ws.map((w, i) =>
+                        `<div><span class="d-inline-block rounded-circle me-1" style="width:10px;height:10px;background:${donutSliceColors[i] || "#94A3B8"};"></span> ${w.label} (${w.weight.toFixed(1)}%)</div>`
+                    ).join("");
+                    chartDonutInstance.data.labels = ws.map(w => w.label);
+                    chartDonutInstance.data.datasets[0].data = ws.map(w => w.weight);
+                    chartDonutInstance.data.datasets[0].backgroundColor = ws.map((_, i) => donutSliceColors[i] || "#94A3B8");
+                } else {
+                    vDonut.textContent = "—";
+                    lDonut.textContent = "Loading…";
+                    legDonut.innerHTML = "<div>Data loading…</div>";
+                    chartDonutInstance.data.labels = [];
+                    chartDonutInstance.data.datasets[0].data = [];
+                    chartDonutInstance.data.datasets[0].backgroundColor = [];
+                }
                 chartDonutInstance.update();
 
-                // Line 1: Light vs Spoilage
-                tLine1.textContent = "Illuminance vs Decay Kinetics";
-                legLine1.innerHTML = `<span style="color: #6366F1; font-weight: 700;">● Freshness</span> <span style="color: #EF4444; font-weight: 700;">● Decay Spike</span>`;
-                chartLine1Instance.data.labels = ["5 Lux", "15 Lux", "30 Lux", "60 Lux", "120 Lux", "250 Lux"];
-                chartLine1Instance.data.datasets[0].label = "Freshness Index";
-                chartLine1Instance.data.datasets[0].data = [96, 92, 75, 48, 22, 5];
-                chartLine1Instance.data.datasets[0].borderColor = "#6366F1";
-                chartLine1Instance.data.datasets[1].label = "Decay Risk";
-                chartLine1Instance.data.datasets[1].data = [4, 8, 25, 52, 78, 95];
-                chartLine1Instance.data.datasets[1].borderColor = "#EF4444";
+                // Line 1 — Light bins from getQualityTrends()
+                legLine1.innerHTML = `<span style="color: #6366F1; font-weight: 700;">● Good</span> <span style="color: #EF4444; font-weight: 700;">● Bad</span>`;
+                applyTrendBins(chartLine1Instance, "light_lux", tLine1, "Light (Lux) vs Quality", "#6366F1", "#EF4444");
+                // Fix dataset colors for env tab
+                if (chartLine1Instance.data.datasets[0]) {
+                    chartLine1Instance.data.datasets[0].borderColor = "#6366F1";
+                    chartLine1Instance.data.datasets[0].backgroundColor = "rgba(99,102,241,0.08)";
+                    chartLine1Instance.data.datasets[1].borderColor = "#EF4444";
+                }
                 chartLine1Instance.update();
 
-                // Line 2: CO2 Respiration vs Shelf-Life
-                tLine2.textContent = "CO₂ Respiration vs Shelf-Life";
-                legLine2.innerHTML = `<span style="color: #10B981; font-weight: 700;">● Safe Respiration</span> <span style="color: #EF4444; font-weight: 700;">● Anaerobic Decay</span>`;
-                chartLine2Instance.data.labels = ["260 ppm", "310 ppm", "350 ppm", "390 ppm", "430 ppm", "480 ppm"];
-                chartLine2Instance.data.datasets[0].label = "Aerobic Freshness";
-                chartLine2Instance.data.datasets[0].data = [95, 91, 84, 52, 28, 8];
-                chartLine2Instance.data.datasets[0].borderColor = "#10B981";
-                chartLine2Instance.data.datasets[1].label = "Anaerobic Spoilage";
-                chartLine2Instance.data.datasets[1].data = [5, 9, 16, 48, 72, 92];
-                chartLine2Instance.data.datasets[1].borderColor = "#EF4444";
-                chartLine2Instance.update();
+                // Line 2 — CO₂ bins from getQualityTrends()
+                legLine2.innerHTML = `<span style="color: #10B981; font-weight: 700;">● Good</span> <span style="color: #EF4444; font-weight: 700;">● Bad</span>`;
+                applyTrendBins(chartLine2Instance, "co2_ppm", tLine2, "CO₂ (ppm) vs Quality", "#10B981", "#EF4444");
 
-                // Bar: Climate Benchmarks
-                tBar.textContent = "Chamber Safe Thresholds vs Danger Limits";
-                sBar.textContent = "Standardized environmental storage operating windows.";
-                legBar.innerHTML = `<span style="color: #10B981;">● Optimal Safe</span> <span style="color: #EF4444;">● Decay Threshold</span>`;
-                chartBarInstance.data.labels = ["Temp (°C)", "RH (/2 %)", "Light (/5 Lux)", "CO₂ (/10 ppm)"];
-                chartBarInstance.data.datasets = [
-                    { label: "Optimal Safe", data: [22, 43, 4, 34], backgroundColor: "#10B981", borderRadius: 6 },
-                    { label: "Critical Danger", data: [32, 28, 40, 50], backgroundColor: "#EF4444", borderRadius: 6 }
-                ];
+                // Bar — real Good/Bad mean per sensor from getEnvironmentalAnalysis()
+                tBar.textContent = "Good vs Bad Mean by Sensor";
+                legBar.innerHTML = `<span style="color: #10B981;">● Good Mean</span> <span style="color: #EF4444;">● Bad Mean</span>`;
+                if (_envData && _envData.overall_by_quality) {
+                    const good = _envData.overall_by_quality.Good || {};
+                    const bad  = _envData.overall_by_quality.Bad  || {};
+                    const r = (obj, key) => obj[key] ? parseFloat(obj[key].mean) || 0 : 0;
+                    sBar.textContent = "Mean sensor readings split by Good vs Bad quality outcomes.";
+                    chartBarInstance.data.labels = ["Temp (°C)", "Humidity (%)", "Light (Lux)", "CO₂ (ppm/10)"];
+                    chartBarInstance.data.datasets = [
+                        {
+                            label: "Good Mean",
+                            data: [
+                                r(good, "temperature_c"),
+                                r(good, "humidity_percent"),
+                                r(good, "light_lux"),
+                                r(good, "co2_ppm") / 10
+                            ],
+                            backgroundColor: "#10B981",
+                            borderRadius: 6
+                        },
+                        {
+                            label: "Bad Mean",
+                            data: [
+                                r(bad, "temperature_c"),
+                                r(bad, "humidity_percent"),
+                                r(bad, "light_lux"),
+                                r(bad, "co2_ppm") / 10
+                            ],
+                            backgroundColor: "#EF4444",
+                            borderRadius: 6
+                        }
+                    ];
+                } else {
+                    sBar.textContent = "Data loading…";
+                    chartBarInstance.data.labels = ["Temp (°C)", "Humidity (%)", "Light (Lux)", "CO₂ (ppm/10)"];
+                    chartBarInstance.data.datasets = [
+                        { label: "Good Mean", data: [0, 0, 0, 0], backgroundColor: "#10B981", borderRadius: 6 },
+                        { label: "Bad Mean",  data: [0, 0, 0, 0], backgroundColor: "#EF4444", borderRadius: 6 }
+                    ];
+                }
+                chartBarInstance.options.scales.x.ticks = { color: "#334155", font: { weight: "600", size: 9 }, maxRotation: 0, minRotation: 0 };
                 chartBarInstance.update();
 
-                // Table: Environmental Boundaries
+                // Table — real tolerance boundaries from getEnvironmentalAnalysis()
                 tTable.textContent = "Environmental Parameter Tolerance Boundaries";
                 bTable.textContent = "4 Continuous Telemetry Channels";
-                sTable.textContent = "Critical sensor thresholds validated by Random Forest split points.";
-                tblHead.innerHTML = `<tr><th>Sensor Indicator</th><th>Unit</th><th>Safe Lower Bound</th><th>Safe Upper Bound</th><th>Critical Decay Trigger</th><th>Model Split Importance</th></tr>`;
-                tblBody.innerHTML = `
-                    <tr><td><strong>Chamber Temperature</strong></td><td>°C</td><td>10.0°C</td><td>24.0°C</td><td class="text-danger fw-bold">&gt; 28.0°C (Cellular Breakdown)</td><td class="text-success fw-bold">22.4%</td></tr>
-                    <tr><td><strong>Relative Humidity</strong></td><td>%</td><td>75.0%</td><td>92.0%</td><td class="text-danger fw-bold">&lt; 65% (Desiccation) / &gt;95% (Mold)</td><td class="text-success fw-bold">16.1%</td></tr>
-                    <tr><td><strong>Lighting Illuminance</strong></td><td>Lux</td><td>0.0 Lux</td><td>25.0 Lux</td><td class="text-danger fw-bold">&gt; 35.0 Lux (Chlorophyll/Senescence)</td><td class="text-success fw-bold">27.8%</td></tr>
-                    <tr><td><strong>Carbon Dioxide (CO₂)</strong></td><td>ppm</td><td>250.0 ppm</td><td>350.0 ppm</td><td class="text-danger fw-bold">&gt; 400.0 ppm (Climacteric Acceleration)</td><td class="text-success fw-bold">33.7%</td></tr>
-                `;
+                sTable.textContent = "Sensor thresholds derived from Good vs Bad means and min/max ranges in the FreshTrack dataset.";
+                tblHead.innerHTML = `<tr>
+                    <th>Parameter</th>
+                    <th>Unit</th>
+                    <th>Good Mean</th>
+                    <th>Good Min – Max</th>
+                    <th>Bad Mean</th>
+                    <th>Bad Min – Max</th>
+                </tr>`;
+
+                if (_envData && _envData.overall_by_quality) {
+                    const good = _envData.overall_by_quality.Good || {};
+                    const bad  = _envData.overall_by_quality.Bad  || {};
+                    const r = v => (v !== undefined && v !== null) ? parseFloat(v).toFixed(2) : "—";
+                    const envSensors = [
+                        { key: "temperature_c",   label: "Chamber Temperature",   unit: "°C"  },
+                        { key: "humidity_percent", label: "Relative Humidity",     unit: "%"   },
+                        { key: "light_lux",        label: "Lighting Illuminance",  unit: "Lux" },
+                        { key: "co2_ppm",          label: "Carbon Dioxide (CO₂)", unit: "ppm" }
+                    ];
+                    tblBody.innerHTML = envSensors.map(s => {
+                        const g = good[s.key] || {};
+                        const b = bad[s.key]  || {};
+                        return `<tr>
+                            <td><strong>${s.label}</strong></td>
+                            <td>${s.unit}</td>
+                            <td class="text-success fw-bold">${r(g.mean)}</td>
+                            <td>${r(g.min)} – ${r(g.max)}</td>
+                            <td class="text-danger fw-bold">${r(b.mean)}</td>
+                            <td>${r(b.min)} – ${r(b.max)}</td>
+                        </tr>`;
+                    }).join("");
+                } else {
+                    tblBody.innerHTML = `<tr><td colspan="6" class="text-center text-muted">Loading environmental data…</td></tr>`;
+                }
 
             } else if (view === "stats") {
+                // ══════════════════════════════════════════════════
                 // 3. FRUIT INSIGHTS
+                // ══════════════════════════════════════════════════
                 document.getElementById("tabFruitBtn").className = "btn-tab-pill active";
-                pageSub.textContent = "Comparative biological quality profiles for Tomato, Banana, and Orange produce batches";
 
-                // Donut: Commodity Volume Share
+                // Build commodity volume data from live API
+                let commodityNames  = [];
+                let commodityTotals = [];
+                let totalAll = 0;
+                let fruits = {};
+
+                if (_fruitData && _fruitData.fruits) {
+                    fruits = _fruitData.fruits;
+                    commodityNames  = Object.keys(fruits);
+                    commodityTotals = commodityNames.map(n => fruits[n].total || 0);
+                    totalAll = (_summaryData && _summaryData.total_records) || commodityTotals.reduce((a, b) => a + b, 0);
+                }
+
+                const count = commodityNames.length;
+                pageSub.textContent = count > 0
+                    ? `Comparative quality profiles for ${count} produce commodities in the FreshTrack dataset`
+                    : "Loading fruit insights…";
+
+                // Donut — Commodity Volume Share from getFruitAnalysis()
+                const donutColors = ["#EF4444","#FB923C","#FACC15","#34D399","#60A5FA","#A78BFA","#64748B"];
                 tDonut.textContent = "Commodity Volume Share in Dataset";
-                vDonut.textContent = "3 Fruits";
-                vDonut.className = "donut-number-bold text-dark";
-                lDonut.textContent = "8,738 Records Total";
-                legDonut.innerHTML = `<div><span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background: #EF4444;"></span> Tomato (42.8%)</div><div><span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background: #FB923C;"></span> Orange (38.1%)</div><div><span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background: #FACC15;"></span> Banana (19.1%)</div>`;
-                chartDonutInstance.data.labels = ["Tomato", "Orange", "Banana"];
-                chartDonutInstance.data.datasets[0].data = [42.8, 38.1, 19.1];
-                chartDonutInstance.data.datasets[0].backgroundColor = ["#EF4444", "#FB923C", "#FACC15"];
+                vDonut.className   = "donut-number-bold text-dark";
+                if (count > 0) {
+                    const topN = Math.min(6, count);
+                    const topNames  = commodityNames.slice(0, topN);
+                    const topTotals = commodityTotals.slice(0, topN);
+                    const restTotal = commodityTotals.slice(topN).reduce((a, b) => a + b, 0);
+                    const donutLabels = [...topNames];
+                    const donutData   = topTotals.map(t => totalAll > 0 ? +(t / totalAll * 100).toFixed(1) : 0);
+                    if (restTotal > 0) { donutLabels.push("Others"); donutData.push(+(restTotal / totalAll * 100).toFixed(1)); }
+
+                    vDonut.textContent = count + " Fruits";
+                    lDonut.textContent = totalAll.toLocaleString() + " Records Total";
+                    legDonut.innerHTML = donutLabels.map((n, i) =>
+                        `<div><span class="d-inline-block rounded-circle me-1" style="width:10px;height:10px;background:${donutColors[i] || "#94A3B8"};"></span> ${n} (${donutData[i]}%)</div>`
+                    ).join("");
+                    chartDonutInstance.data.labels = donutLabels;
+                    chartDonutInstance.data.datasets[0].data = donutData;
+                    chartDonutInstance.data.datasets[0].backgroundColor = donutLabels.map((_, i) => donutColors[i] || "#94A3B8");
+                } else {
+                    vDonut.textContent = "—";
+                    lDonut.textContent = "Loading…";
+                    legDonut.innerHTML = "<div>Data loading…</div>";
+                    chartDonutInstance.data.labels = [];
+                    chartDonutInstance.data.datasets[0].data = [];
+                    chartDonutInstance.data.datasets[0].backgroundColor = [];
+                }
                 chartDonutInstance.update();
 
-                // Line 1: Tomato Thermal Curve
-                tLine1.textContent = "Tomato Thermal Kinetics Curve";
-                legLine1.innerHTML = `<span style="color: #EF4444; font-weight: 700;">● Tomato Freshness</span>`;
-                chartLine1Instance.data.labels = ["15°C", "18°C", "21°C", "24°C", "27°C", "30°C"];
-                chartLine1Instance.data.datasets[0].label = "Freshness Index";
-                chartLine1Instance.data.datasets[0].data = [65, 88, 95, 86, 42, 10];
-                chartLine1Instance.data.datasets[0].borderColor = "#EF4444";
-                chartLine1Instance.data.datasets[1].label = "Decay Rate";
-                chartLine1Instance.data.datasets[1].data = [35, 12, 5, 14, 58, 90];
-                chartLine1Instance.data.datasets[1].borderColor = "#94A3B8";
-                chartLine1Instance.update();
+                // Line 1 — Temperature bins from getQualityTrends() (all produce, real data)
+                legLine1.innerHTML = `<span style="color: #10B981; font-weight: 700;">● Good</span> <span style="color: #F97316; font-weight: 700;">● Bad</span>`;
+                applyTrendBins(chartLine1Instance, "temperature_c", tLine1, "Temperature vs Quality (All Produce)", "#10B981", "#F97316");
 
-                // Line 2: Banana & Orange Moisture
-                tLine2.textContent = "Orange & Banana Hydration Response";
-                legLine2.innerHTML = `<span style="color: #FB923C; font-weight: 700;">● Orange</span> <span style="color: #FACC15; font-weight: 700;">● Banana</span>`;
-                chartLine2Instance.data.labels = ["60%", "70%", "80%", "88%", "94%", "98%"];
-                chartLine2Instance.data.datasets[0].label = "Orange Firmness";
-                chartLine2Instance.data.datasets[0].data = [40, 72, 94, 96, 68, 20];
-                chartLine2Instance.data.datasets[0].borderColor = "#FB923C";
-                chartLine2Instance.data.datasets[1].label = "Banana Firmness";
-                chartLine2Instance.data.datasets[1].data = [32, 64, 90, 88, 54, 15];
-                chartLine2Instance.data.datasets[1].borderColor = "#FACC15";
-                chartLine2Instance.update();
+                // Line 2 — Humidity bins from getQualityTrends() (all produce, real data)
+                legLine2.innerHTML = `<span style="color: #10B981; font-weight: 700;">● Good</span> <span style="color: #F97316; font-weight: 700;">● Bad</span>`;
+                applyTrendBins(chartLine2Instance, "humidity_percent", tLine2, "Humidity vs Quality (All Produce)", "#10B981", "#F97316");
 
-                // Bar: Primary Spoilage Cause
-                tBar.textContent = "Primary Spoilage Vector by Commodity (%)";
-                sBar.textContent = "What triggers rapid degradation across each produce commodity.";
-                legBar.innerHTML = `<span style="color: #F97316;">● Gas/Heat Stress</span> <span style="color: #EF4444;">● Light/Mold Decay</span>`;
-                chartBarInstance.data.labels = ["Tomato", "Banana", "Orange"];
-                chartBarInstance.data.datasets = [
-                    { label: "Atmospheric/Heat Stress", data: [28, 56, 24], backgroundColor: "#F97316", borderRadius: 6 },
-                    { label: "Light/Mold Decay", data: [72, 44, 76], backgroundColor: "#EF4444", borderRadius: 6 }
-                ];
+                // Bar — real Good%/Bad% per commodity from getFruitAnalysis()
+                tBar.textContent = "Good vs Bad Quality by Commodity (%)";
+                sBar.textContent = count > 0
+                    ? `Healthy vs Degraded breakdown across all ${count} commodities.`
+                    : "Data loading…";
+                legBar.innerHTML = `<span style="color: #16A34A;">● Good</span> <span style="color: #DC2626;">● Bad</span>`;
+                if (count > 0) {
+                    chartBarInstance.data.labels = commodityNames;
+                    chartBarInstance.data.datasets = [
+                        { label: "Good Quality", data: commodityNames.map(n => parseFloat(fruits[n].good_percentage) || 0), backgroundColor: "#16A34A", borderRadius: 6 },
+                        { label: "Bad Quality",  data: commodityNames.map(n => parseFloat(fruits[n].bad_percentage)  || 0), backgroundColor: "#DC2626", borderRadius: 6 }
+                    ];
+                } else {
+                    chartBarInstance.data.labels = [];
+                    chartBarInstance.data.datasets = [
+                        { label: "Good Quality", data: [], backgroundColor: "#16A34A", borderRadius: 6 },
+                        { label: "Bad Quality",  data: [], backgroundColor: "#DC2626", borderRadius: 6 }
+                    ];
+                }
+                chartBarInstance.options.scales.x.ticks = { color: "#334155", font: { weight: "600", size: 9 }, maxRotation: 45, minRotation: 30 };
                 chartBarInstance.update();
 
-                // Table: Commodity Profiles
-                tTable.textContent = "Produce Commodity Profiles & Storage Benchmarks";
-                bTable.textContent = "3 Commodities Validated";
-                sTable.textContent = "Biological specifications and optimum cold storage requirements.";
-                tblHead.innerHTML = `<tr><th>Commodity</th><th>Scientific Name</th><th>Clean Observations</th><th>Good Quality Rate</th><th>Optimal Temperature</th><th>Optimal Humidity</th><th>Critical Vulnerability</th></tr>`;
-                tblBody.innerHTML = `
-                    <tr><td><strong>🍅 Tomato</strong></td><td><em>Solanum lycopersicum</em></td><td class="fw-bold">3,741</td><td class="text-success fw-bold">62.0%</td><td>18°C - 24°C</td><td>80% - 90%</td><td class="text-danger fw-bold">Light Exposure (&gt;25 Lux)</td></tr>
-                    <tr><td><strong>🍌 Banana</strong></td><td><em>Musa acuminata</em></td><td class="fw-bold">1,667</td><td class="text-success fw-bold">56.0%</td><td>14°C - 20°C</td><td>85% - 92%</td><td class="text-warning fw-bold">CO₂ &amp; Ethylene (&gt;350 ppm)</td></tr>
-                    <tr><td><strong>🍊 Orange</strong></td><td><em>Citrus sinensis</em></td><td class="fw-bold">3,330</td><td class="text-success fw-bold">52.0%</td><td>16°C - 22°C</td><td>85% - 92%</td><td class="text-danger fw-bold">Excess Humidity / Mold (&ge;94.5%)</td></tr>
-                `;
+                // Table — real commodity profiles from getFruitAnalysis()
+                if (_fruitData && _fruitData.fruits) {
+                    _setCommodityTableView(fruits, commodityNames);
+                } else {
+                    tTable.textContent = "Produce Commodity Profiles";
+                    bTable.textContent = "Loading…";
+                    sTable.textContent = "Quality breakdown per commodity sourced live from the FreshTrack dataset API.";
+                    tblHead.innerHTML = `<tr><th>Commodity</th><th>Total Records</th><th>Good Quality</th><th>Bad Quality</th><th>Good %</th><th>Bad %</th></tr>`;
+                    tblBody.innerHTML = `<tr><td colspan="6" class="text-center text-muted">Loading commodity data…</td></tr>`;
+                }
             }
         }
     </script>

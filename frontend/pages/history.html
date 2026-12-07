@@ -307,6 +307,16 @@
                             <option value="Tomato">Tomato</option>
                             <option value="Banana">Banana</option>
                             <option value="Orange">Orange</option>
+                            <option value="Apple">Apple</option>
+                            <option value="Grapes">Grapes</option>
+                            <option value="Mango">Mango</option>
+                            <option value="Papaya">Papaya</option>
+                            <option value="Strawberry">Strawberry</option>
+                            <option value="Carrot">Carrot</option>
+                            <option value="Potato">Potato</option>
+                            <option value="Spinach">Spinach</option>
+                            <option value="Broccoli">Broccoli</option>
+                            <option value="Cucumber">Cucumber</option>
                         </select>
                         <button class="btn btn-ghost-clean btn-sm py-2 px-3" onclick="loadHistoryRecords()">
                             <i class="bi bi-funnel me-1"></i> Filter
@@ -337,7 +347,7 @@
 
                 <!-- Pagination (Matches Mockup) -->
                 <div class="d-flex justify-content-between align-items-center">
-                    <span class="small text-secondary" id="pageInfoText">Showing observations from 8,738 clean records</span>
+                    <span class="small text-secondary" id="pageInfoText">Showing observations from 10,738 clean records</span>
                     <nav>
                         <ul class="pagination pagination-sm mb-0">
                             <li class="page-item disabled"><a class="page-link" href="#">&laquo;</a></li>
@@ -376,8 +386,15 @@
             tbody.innerHTML = `<tr><td colspan="8" class="text-center py-4 text-muted"><span class="spinner-border spinner-border-sm me-2 text-success"></span>Loading history records...</td></tr>`;
 
             try {
-                // 1. Load user's live manual analyses from localStorage
-                const userHistory = getUserHistory();
+                // 1. Load user's live manual analyses — try MongoDB first, fall back to localStorage
+                let userHistory = [];
+                try {
+                    const resp = await window.apiClient.getHistory(fruit || "All", 200);
+                    userHistory = (resp && resp.records) ? resp.records : [];
+                } catch (e) {
+                    console.warn("Mongo history fetch failed, using localStorage:", e);
+                    userHistory = getUserHistory();
+                }
                 let matchingUserRecords = [];
                 if (fruit === "All") {
                     matchingUserRecords = userHistory;
@@ -457,7 +474,13 @@
                     : `<span class="badge bg-danger-subtle text-danger px-2 py-1">Bad</span>`;
 
                 const fruitName = r.fruit || r.fruit_type || "Orange";
-                const fruitIcon = fruitName === "Tomato" ? "🍅" : (fruitName === "Banana" ? "🍌" : "🍊");
+                const fruitIconMap = {
+                    "Tomato": "🍅", "Banana": "🍌", "Orange": "🍊", "Apple": "🍎",
+                    "Grapes": "🍇", "Mango": "🥭", "Papaya": "🍈", "Strawberry": "🍓",
+                    "Carrot": "🥕", "Potato": "🥔", "Spinach": "🥬", "Broccoli": "🥦",
+                    "Cucumber": "🥒"
+                };
+                const fruitIcon = fruitIconMap[fruitName] || "🥗";
                 const timeLabel = formatRecordTime(r, idx);
 
                 const sourceTag = r.is_user_test 
